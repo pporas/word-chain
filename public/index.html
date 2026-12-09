@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>끝말잇기 교실 · 스트리머 vs 시청자</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 상단 바 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">가</span>
+      <div>
+        <h1>끝말잇기 교실</h1>
+        <p class="brand-sub">스트리머 1 vs 시청자 전원</p>
+      </div>
+    </div>
+
+    <div class="scoreboard">
+      <div class="score-card streamer">
+        <span class="score-label">스트리머 목숨</span>
+        <span class="hearts" id="streamerHearts"></span>
+      </div>
+      <div class="vs">VS</div>
+      <div class="score-card viewers">
+        <span class="score-label">시청자 목숨</span>
+        <span class="hearts" id="viewerHearts"></span>
+      </div>
+      <div class="score-card mini">
+        <span class="score-label">이어간 단어</span>
+        <strong id="chainCount">0</strong>
+      </div>
+    </div>
+
+    <div class="account">
+      <div class="login-box">
+        <span class="conn-dot" id="connDot" title="연결 상태"></span>
+        <span id="channelName" class="channel-name">로그인 필요</span>
+        <a id="loginBtn" class="btn btn-chzzk" href="/auth/login">치지직 로그인</a>
+        <a id="logoutBtn" class="btn btn-ghost hidden" href="/auth/logout">로그아웃</a>
+      </div>
+      <button id="settingsBtn" class="btn btn-settings" type="button">⚙ 설정</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 교실 -->
+    <section class="classroom">
+      <div class="wall">
+        <div class="clock" aria-hidden="true"><span class="hand h"></span><span class="hand m"></span></div>
+        <div class="window" aria-hidden="true"></div>
+
+        <!-- 칠판 -->
+        <div class="board-frame">
+          <div class="board">
+            <div class="board-top">
+              <span class="turn-pill" id="turnPill">대기 중</span>
+              <span class="board-round" id="roundInfo">턴 0</span>
+            </div>
+            <div class="board-word" id="currentWord">게임 시작을 눌러주세요</div>
+            <div class="board-next" id="nextHint">&nbsp;</div>
+            <div class="board-chain" id="chainTrail"></div>
+            <div class="timer">
+              <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+              <span class="timer-num" id="timerNum">--</span>
+            </div>
+          </div>
+          <div class="chalk-tray"><span class="chalk c1"></span><span class="chalk c2"></span><span class="eraser"></span></div>
+        </div>
+        <div class="poster" aria-hidden="true">
+          <strong>이번 주 급훈</strong>
+          <span>끝까지 잇자!</span>
+        </div>
+      </div>
+
+      <!-- 교탁(스트리머) -->
+      <div class="front">
+        <div class="teacher" id="teacher">
+          <div class="bubble" id="teacherBubble"></div>
+          <div class="avatar streamer-avatar" id="streamerAvatar"></div>
+          <div class="podium">
+            <span class="podium-name" id="streamerName">스트리머</span>
+          </div>
+        </div>
+        <form class="streamer-input" id="streamerForm" autocomplete="off">
+          <input id="streamerWord" type="text" maxlength="20" placeholder="스트리머 단어 입력 후 Enter" disabled>
+          <button class="btn btn-primary" type="submit" id="streamerSubmit" disabled>제출</button>
+        </form>
+        <div class="controls">
+          <button class="btn btn-start" id="startBtn" type="button">▶ 게임 시작</button>
+          <button class="btn btn-ghost" id="pauseBtn" type="button" disabled>⏸ 일시정지</button>
+          <button class="btn btn-ghost" id="skipBtn" type="button" disabled title="현재 단어를 버리고 새 제시어로">↻ 새 제시어</button>
+        </div>
+      </div>
+
+      <!-- 좌석 -->
+      <div class="floor">
+        <div class="seats" id="seats"></div>
+      </div>
+    </section>
+
+    <!-- 사이드 -->
+    <aside class="side">
+      <div class="panel howto">
+        <h2>참여 방법</h2>
+        <p>채팅에 <b class="kbd" id="prefixShow1">!</b><b>단어</b> 를 입력하세요.</p>
+        <p class="muted">처음 <b id="prefixShow2">!</b>로 말하면 빈 자리에 앉아요. 단어를 맞힌 사람은 <b id="cooldownShow">2</b>턴 쉬어요.</p>
+        <div class="howto-stats">
+          <span>좌석 <b id="seatStat">0/8</b></span>
+          <span>대기 <b id="waitStat">0</b></span>
+          <span>시청자 시간 <b id="viewerTimeStat">15초</b></span>
+        </div>
+      </div>
+
+      <div class="panel history-panel">
+        <h2>단어장 <span class="muted small" id="historyCount"></span></h2>
+        <ol class="history" id="history"></ol>
+      </div>
+
+      <div class="panel waiting-panel">
+        <h2>복도 대기열</h2>
+        <div class="waiting" id="waiting"><span class="muted small">대기 중인 시청자가 없어요</span></div>
+      </div>
+
+      <div class="panel test-panel" id="testPanel">
+        <h2>테스트 채팅 <span class="muted small">(로그인 없이 확인용)</span></h2>
+        <form id="testForm" class="test-form" autocomplete="off">
+          <input id="testNick" type="text" placeholder="닉네임" value="시청자1" maxlength="12">
+          <input id="testMsg" type="text" placeholder="!사과" maxlength="40">
+          <button class="btn btn-primary" type="submit">보내기</button>
+        </form>
+        <button id="testBots" class="btn btn-ghost small-btn" type="button">랜덤 시청자 3명 입장</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 알림 -->
+  <div class="toasts" id="toasts"></div>
+
+  <!-- 시작/결과 오버레이 -->
+  <div class="overlay hidden" id="resultOverlay">
+    <div class="result-card">
+      <div class="result-emoji" id="resultEmoji">🏆</div>
+      <h2 id="resultTitle">승리!</h2>
+      <p id="resultDesc"></p>
+      <div class="result-stats" id="resultStats"></div>
+      <div class="result-actions">
+        <button class="btn btn-start" id="againBtn" type="button">다시 하기</button>
+        <button class="btn btn-ghost" id="closeResultBtn" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 설정 -->
+  <div class="overlay hidden" id="settingsOverlay">
+    <form class="settings-card" id="settingsForm">
+      <div class="settings-head">
+        <h2>⚙ 게임 설정</h2>
+        <button type="button" class="icon-btn" id="settingsClose" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="settings-body">
+        <fieldset>
+          <legend>목숨</legend>
+          <label>스트리머 목숨 <input type="number" name="streamerLives" min="1" max="10"></label>
+          <label>시청자 목숨 <input type="number" name="viewerLives" min="1" max="10"></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>시간</legend>
+          <label>시청자 시작 시간 (초) <input type="number" name="viewerStartTime" min="3" max="120" step="0.5"></label>
+          <label>시청자 최소 시간 (초) <input type="number" name="viewerMinTime" min="2" max="120" step="0.5"></label>
+          <label>턴마다 줄어드는 시간 (초) <input type="number" name="viewerTimeDecrease" min="0" max="10" step="0.1"></label>
+          <label>스트리머 시간 배수 (×시청자) <input type="number" name="streamerTimeMultiplier" min="1" max="10" step="0.1"></label>
+          <p class="hint" id="timePreview"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>인원 · 턴 중복 제한</legend>
+          <label>방 최대 인원 (좌석 수) <input type="number" name="maxSeats" min="2" max="30"></label>
+          <label>턴 중복 제한
+            <select name="cooldownMode">
+              <option value="auto">자동 (5명 이하 2턴 / 6명 이상 3턴)</option>
+              <option value="manual">직접 입력</option>
+            </select>
+          </label>
+          <label>쉬는 턴 수 (직접 입력) <input type="number" name="cooldownTurns" min="0" max="20"></label>
+          <p class="hint">단어를 맞힌 시청자는 지정한 턴 동안 입력이 무시됩니다. 앉은 사람이 적으면 (인원-1)턴까지만 쉬어요.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>규칙</legend>
+          <label>첫 차례
+            <select name="firstTurn">
+              <option value="streamer">스트리머</option>
+              <option value="viewers">시청자</option>
+            </select>
+          </label>
+          <label>최소 글자 수 <input type="number" name="minWordLength" min="1" max="10"></label>
+          <label>채팅 명령어 접두사 <input type="text" name="prefix" maxlength="2"></label>
+          <label class="check"><input type="checkbox" name="dueum"> 두음법칙 허용 (력→역, 녀→여, 라→나)</label>
+          <label class="check"><input type="checkbox" name="useDict"> 표준국어대사전 명사 검사 <span class="muted small" id="dictState"></span></label>
+          <label class="check"><input type="checkbox" name="announce"> 치지직 채팅으로 차례 안내 보내기</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>화면 · 소리</legend>
+          <label>캐릭터 모양
+            <select name="avatarStyle">
+              <option value="human">사람</option>
+              <option value="mannequin">마네킹 인형</option>
+              <option value="mix">섞어서</option>
+            </select>
+          </label>
+          <label>효과음 볼륨 <input type="range" name="volume" min="0" max="1" step="0.05"></label>
+          <label>말풍선 표시 시간 (초) <input type="number" name="bubbleSeconds" min="1" max="20"></label>
+          <label class="check"><input type="checkbox" name="showTestPanel"> 테스트 채팅 패널 보이기</label>
+        </fieldset>
+      </div>
+
+      <div class="settings-foot">
+        <button type="button" class="btn btn-ghost" id="clearSeatsBtn">좌석 비우기</button>
+        <button type="button" class="btn btn-ghost" id="resetSettingsBtn">기본값</button>
+        <button type="submit" class="btn btn-primary">저장</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="vendor/socket.io-2.0.3.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

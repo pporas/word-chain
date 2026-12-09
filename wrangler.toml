@@ -1,0 +1,19 @@
+# Cloudflare Workers 설정 (Static Assets + Worker)
+name = "chzzk-word-chain"
+main = "src/worker.js"
+compatibility_date = "2025-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# /auth/*, /api/* 는 정적 파일이 없으므로 자동으로 Worker 가 처리합니다.
+
+[vars]
+# 비워두면 "<접속한 주소>/auth/callback" 을 자동 사용합니다.
+# 커스텀 도메인을 쓰면 치지직 개발자 센터에 등록한 주소와 똑같이 적어주세요.
+REDIRECT_URI = ""
+
+# 비밀값은 여기에 적지 말고 아래 명령으로 등록하세요.
+#   npx wrangler secret put CHZZK_CLIENT_ID
+#   npx wrangler secret put CHZZK_CLIENT_SECRET
+#   npx wrangler secret put STDICT_KEY      (선택: 표준국어대사전 단어 검사)

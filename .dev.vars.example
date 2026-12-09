@@ -1,0 +1,5 @@
+# 로컬 테스트용 (wrangler dev). 이 파일을 .dev.vars 로 복사해서 값을 채우세요.
+CHZZK_CLIENT_ID=
+CHZZK_CLIENT_SECRET=
+STDICT_KEY=
+REDIRECT_URI=http://localhost:8787/auth/callback

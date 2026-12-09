@@ -1,0 +1,14 @@
+{
+  "name": "chzzk-word-chain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "치지직 시청자 vs 스트리머 끝말잇기",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "secrets": "wrangler secret put CHZZK_CLIENT_ID && wrangler secret put CHZZK_CLIENT_SECRET"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
