@@ -10,14 +10,12 @@
    * ======================================================= */
   const DEFAULTS = {
     streamerLives: 3,
-    viewerLives: 1,
+    viewerLives: 3,
     viewerStartTime: 15,
     viewerMinTime: 8,
     viewerTimeDecrease: 0.5,
     streamerTimeMultiplier: 2,
     maxSeats: 8,
-    cooldownMode: 'auto',
-    cooldownTurns: 3,
     firstTurn: 'streamer',
     minWordLength: 2,
     prefix: '!',
@@ -28,6 +26,7 @@
     volume: 0.5,
     bubbleSeconds: 5,
     showTestPanel: true,
+    showWaitingPanel: true,
   };
   const SETTINGS_KEY = 'wordchain.settings.v1';
   let S = loadSettings();
@@ -41,15 +40,6 @@
   }
   function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S)); }
 
-  /** 방 최대 인원 5명 이하 → 2턴, 6명 이상 → 3턴 (자동) */
-  function cooldownSetting() {
-    if (S.cooldownMode === 'auto') return S.maxSeats <= 5 ? 2 : 3;
-    return S.cooldownTurns;
-  }
-  /** 앉은 사람이 적으면 아무도 못 치는 상황을 막기 위해 (인원-1)턴까지만 */
-  function effectiveCooldown() {
-    return Math.max(0, Math.min(cooldownSetting(), seatedCount() - 1));
-  }
   /** 시청자 시간: 시청자 턴이 지날수록 줄어들고 최소 시간 아래로는 안 내려감 */
   function viewerTime(idx = G.viewerTurnIdx) {
     const passed = Math.max(0, idx - 1);
@@ -123,6 +113,9 @@
     duration: 1,
     pausedRemaining: 0,
     lastTickSec: null,
+    currentViewer: null, // 지금 차례인 시청자 id
+    lastViewerSeq: -1, // 마지막으로 차례를 받은 시청자의 착석 순번
+    waitingForViewer: false, // 앉은 시청자가 없어 멈춘 상태
     stats: { streamerWords: 0, viewerWords: 0, longest: '' },
   };
 
@@ -206,77 +199,141 @@
   }
 
   /* =========================================================
-   * 플레이어 · 좌석
+   * 플레이어 · 좌석 · 대기열
    * ======================================================= */
-  function seatedCount() { return seats.filter(Boolean).length; }
+  let joinCounter = 0; // 착석 순번
 
-  function ensurePlayer(id, nick) {
+  function seatedCount() { return seats.filter(Boolean).length; }
+  /** 착석한 순서대로 정렬된 시청자 목록 */
+  function seatedPlayers() {
+    return seats.filter(Boolean).map((id) => players.get(id)).filter(Boolean).sort((a, b) => a.joinSeq - b.joinSeq);
+  }
+  /** 지난 차례 다음 사람 (끝까지 가면 처음으로) */
+  function pickNextViewer(afterSeq = G.lastViewerSeq) {
+    const list = seatedPlayers();
+    if (!list.length) return null;
+    return list.find((p) => p.joinSeq > afterSeq) || list[0];
+  }
+
+  function getPlayer(id, nick) {
     let p = players.get(id);
     if (p) {
-      if (nick && p.nick !== nick) { p.nick = nick; renderSeats(); }
+      if (nick && p.nick !== nick) {
+        p.nick = nick;
+        if (p.seat != null) renderSeats();
+        if (waiting.includes(id)) renderWaiting();
+      }
       return p;
     }
-    p = { id, nick: nick || '익명', seat: null, lastViewerTurn: null, score: 0, look: lookFor(id), bubble: null, justJoined: true };
+    p = { id, nick: nick || '익명', seat: null, joinSeq: 0, score: 0, look: lookFor(id), bubble: null, justJoined: false };
     players.set(id, p);
+    return p;
+  }
+
+  function sitDown(p, seatIdx) {
+    seats[seatIdx] = p.id;
+    p.seat = seatIdx;
+    p.joinSeq = ++joinCounter;
+    p.justJoined = true;
+    const wi = waiting.indexOf(p.id);
+    if (wi >= 0) waiting.splice(wi, 1);
+  }
+
+  /** !참여 : 빈자리가 있으면 착석, 없으면 대기열 */
+  function joinSeat(p) {
+    if (p.seat != null) return 'seated';
     const free = seats.indexOf(null);
     if (free >= 0) {
-      seats[free] = id;
-      p.seat = free;
+      sitDown(p, free);
       sfx.join();
-    } else {
-      waiting.push(id);
+      renderSeats();
+      renderWaiting();
+      resumeIfWaitingForViewer();
+      return 'seated';
     }
+    if (!waiting.includes(p.id)) waiting.push(p.id);
+    renderWaiting();
+    toast(`🪑 자리가 꽉 찼어요 · ${p.nick} 님 대기열 ${waiting.indexOf(p.id) + 1}번`, 'info');
+    return 'waiting';
+  }
+
+  /** !대기 : 대기열로 이동 (앉아 있었다면 자리에서 일어남) */
+  function goWaiting(p) {
+    if (waiting.includes(p.id)) return;
+    const wasSeated = p.seat != null;
+    if (wasSeated) leaveSeat(p);
+    waiting.push(p.id);
+    if (wasSeated) fillSeatsFromWaiting(p.id);
     renderSeats();
     renderWaiting();
-    return p;
+    afterSeatChange(p.id);
+  }
+
+  function leaveSeat(p) {
+    if (p.seat == null) return;
+    seats[p.seat] = null;
+    p.seat = null;
+    p.el = null;
   }
 
   function removePlayer(id) {
     const p = players.get(id);
     if (!p) return;
-    if (p.seat != null) seats[p.seat] = null;
+    leaveSeat(p);
     const wi = waiting.indexOf(id);
     if (wi >= 0) waiting.splice(wi, 1);
     players.delete(id);
     fillSeatsFromWaiting();
     renderSeats();
     renderWaiting();
+    afterSeatChange(id);
   }
 
-  function fillSeatsFromWaiting() {
+  /** 빈자리를 대기열 앞사람부터 채움 (except: 방금 대기열로 간 사람은 제외) */
+  function fillSeatsFromWaiting(except) {
     let free;
-    while (waiting.length && (free = seats.indexOf(null)) >= 0) {
-      const id = waiting.shift();
+    let i = 0;
+    while (i < waiting.length && (free = seats.indexOf(null)) >= 0) {
+      const id = waiting[i];
       const p = players.get(id);
-      if (!p) continue;
-      seats[free] = id;
-      p.seat = free;
-      p.justJoined = true;
+      if (!p) { waiting.splice(i, 1); continue; }
+      if (id === except) { i++; continue; }
+      sitDown(p, free); // waiting 에서 제거됨
+    }
+    resumeIfWaitingForViewer();
+  }
+
+  /** 차례인 시청자가 자리를 떠나면 다음 사람에게 넘김 */
+  function afterSeatChange(leftId) {
+    if (G.phase === 'playing' && G.turn === 'viewers' && G.currentViewer === leftId) {
+      G.turn = null;
+      G.turnId++;
+      G.totalTurns--;
+      G.viewerTurnIdx--;
+      startTurn('viewers');
+    } else {
+      updateTurnMarks();
     }
   }
 
   function resizeSeats(n) {
+    const removed = [];
     if (seats.length > n) {
-      const removed = seats.slice(n).filter(Boolean);
+      seats.slice(n).filter(Boolean).forEach((id) => removed.push(id));
       seats = seats.slice(0, n);
-      removed.forEach((id) => { const p = players.get(id); if (p) p.seat = null; });
+      removed.forEach((id) => { const p = players.get(id); if (p) { p.seat = null; p.el = null; } });
       waiting.unshift(...removed);
     } else {
       while (seats.length < n) seats.push(null);
     }
-    // 앞쪽 빈자리로 당겨 앉기
+    // 앞쪽 빈자리로 당겨 앉기 (착석 순번은 유지)
     const ids = seats.filter(Boolean);
     seats = seats.map((_, i) => ids[i] || null);
     seats.forEach((id, i) => { if (id) players.get(id).seat = i; });
     fillSeatsFromWaiting();
     renderSeats();
     renderWaiting();
-  }
-
-  function cooldownLeft(p) {
-    if (p.lastViewerTurn == null) return 0;
-    const cur = G.turn === 'viewers' ? G.viewerTurnIdx : G.viewerTurnIdx + 1;
-    return Math.max(0, p.lastViewerTurn + effectiveCooldown() + 1 - cur);
+    if (removed.includes(G.currentViewer)) afterSeatChange(G.currentViewer);
   }
 
   /* =========================================================
@@ -292,7 +349,7 @@
       seat.style.animationDelay = `${Math.min(i, 12) * 20}ms`;
       if (!id) {
         seat.classList.add('empty');
-        seat.innerHTML = `<div class="chair"></div><div class="desk"><span class="nametag">빈 자리</span></div>`;
+        seat.innerHTML = `<div class="chair"></div><div class="desk"><span class="nametag">${S.prefix}참여</span></div>`;
         seatsEl.appendChild(seat);
         return;
       }
@@ -307,27 +364,34 @@
 
       const desk = document.createElement('div');
       desk.className = 'desk';
+      const order = document.createElement('span');
+      order.className = 'order-num';
       const tag = document.createElement('span');
       tag.className = 'nametag';
       tag.textContent = p.nick;
       tag.title = p.nick;
       const score = document.createElement('span');
       score.className = 'seat-score';
-      score.textContent = p.score ? `★${p.score}` : '';
-      desk.append(tag, score);
+      desk.append(order, tag, score);
       seat.appendChild(desk);
 
-      const cd = document.createElement('span');
-      cd.className = 'cd-badge hidden';
-      seat.appendChild(cd);
+      const badge = document.createElement('span');
+      badge.className = 'turn-badge hidden';
+      seat.appendChild(badge);
 
       const kick = document.createElement('button');
       kick.className = 'kick';
       kick.type = 'button';
       kick.title = '자리에서 내보내기';
       kick.textContent = '✕';
-      kick.addEventListener('click', () => {
-        if (confirm(`'${p.nick}' 님을 자리에서 내보낼까요?`)) removePlayer(id);
+      kick.addEventListener('click', async () => {
+        const ok = await ask({
+          title: '자리에서 내보내기',
+          message: `'${p.nick}' 님을 자리에서 내보낼까요?`,
+          okText: '내보내기',
+          danger: true,
+        });
+        if (ok) removePlayer(id);
       });
       seat.appendChild(kick);
       seatsEl.appendChild(seat);
@@ -335,20 +399,27 @@
       p.el = seat;
       applyBubble(p);
     });
-    updateCooldowns();
+    updateTurnMarks();
     updateStats();
   }
 
-  function updateCooldowns() {
-    players.forEach((p) => {
+  /** 순번 · 현재 차례 · 다음 차례 표시 */
+  function updateTurnMarks() {
+    const list = seatedPlayers();
+    const inGame = G.phase === 'playing' || G.phase === 'paused';
+    const current = inGame && G.turn === 'viewers' ? G.currentViewer : null;
+    const upcoming = inGame ? pickNextViewer(G.turn === 'viewers' ? G.lastViewerSeq : G.lastViewerSeq) : list[0];
+    list.forEach((p, idx) => {
       if (!p.el || !p.el.isConnected) return;
-      const left = cooldownLeft(p);
-      p.el.classList.toggle('cooldown', left > 0);
-      const badge = p.el.querySelector('.cd-badge');
-      badge.classList.toggle('hidden', left === 0);
-      badge.textContent = `💤 ${left}턴 휴식`;
-      const score = p.el.querySelector('.seat-score');
-      score.textContent = p.score ? `★${p.score}` : '';
+      p.el.querySelector('.order-num').textContent = idx + 1;
+      p.el.querySelector('.seat-score').textContent = p.score ? `★${p.score}` : '';
+      const isCur = p.id === current;
+      const isNext = !isCur && upcoming && p.id === upcoming.id && G.phase !== 'idle' && G.phase !== 'ended';
+      p.el.classList.toggle('myturn', isCur);
+      p.el.classList.toggle('nextturn', !!isNext);
+      const badge = p.el.querySelector('.turn-badge');
+      badge.classList.toggle('hidden', !isCur && !isNext);
+      badge.textContent = isCur ? '✏️ 내 차례!' : '다음 차례';
     });
   }
 
@@ -356,7 +427,7 @@
     const box = $('waiting');
     box.innerHTML = '';
     if (!waiting.length) {
-      box.innerHTML = '<span class="muted small">대기 중인 시청자가 없어요</span>';
+      box.innerHTML = `<span class="muted small">대기 중인 시청자가 없어요 · ${S.prefix}대기 로 줄 서기</span>`;
     } else {
       waiting.forEach((id, i) => {
         const p = players.get(id);
@@ -373,11 +444,9 @@
   function updateStats() {
     $('seatStat').textContent = `${seatedCount()}/${S.maxSeats}`;
     $('waitStat').textContent = waiting.length;
-    $('cooldownShow').textContent = cooldownSetting();
     const vt = G.phase === 'idle' || G.phase === 'ended' ? viewerTime(1) : viewerTime(Math.max(1, G.viewerTurnIdx));
     $('viewerTimeStat').textContent = `${fmt(vt)}초`;
-    $('prefixShow1').textContent = S.prefix;
-    $('prefixShow2').textContent = S.prefix;
+    document.querySelectorAll('.prefix-show').forEach((el) => { el.textContent = S.prefix; });
   }
 
   function fmt(n) { return Number.isInteger(n) ? String(n) : n.toFixed(1); }
@@ -473,10 +542,14 @@
     const pill = $('turnPill');
     pill.className = 'turn-pill';
     const streamerTurn = G.phase === 'playing' && G.turn === 'streamer';
-    if (G.phase === 'paused') pill.textContent = '⏸ 일시정지';
+    if (G.phase === 'paused') pill.textContent = G.waitingForViewer ? '🪑 시청자 기다리는 중' : '⏸ 일시정지';
     else if (G.phase === 'countdown') pill.textContent = '곧 시작!';
     else if (G.turn === 'streamer') { pill.textContent = '🎤 스트리머 차례'; pill.classList.add('streamer'); }
-    else if (G.turn === 'viewers') { pill.textContent = '🙋 시청자 차례'; pill.classList.add('viewers'); }
+    else if (G.turn === 'viewers') {
+      const cur = players.get(G.currentViewer);
+      pill.textContent = `🙋 ${cur ? cur.nick : '시청자'} 차례`;
+      pill.classList.add('viewers');
+    }
     else pill.textContent = G.phase === 'ended' ? '게임 종료' : (G.phase === 'playing' ? '...' : '대기 중');
 
     teacher.el.classList.toggle('active', streamerTurn);
@@ -508,6 +581,29 @@
     list.prepend(li);
     while (list.children.length > 200) list.lastChild.remove();
     $('historyCount').textContent = `${G.used.size}개`;
+  }
+
+  /* 확인 창 (alert/confirm 대신) */
+  let askResolve = null;
+  function ask({ title, message = '', okText = '확인', cancelText = '취소', danger = false }) {
+    if (askResolve) askResolve(false);
+    $('askTitle').textContent = title;
+    $('askMessage').textContent = message;
+    const ok = $('askOk');
+    ok.textContent = okText;
+    ok.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
+    const cancel = $('askCancel');
+    cancel.textContent = cancelText || '';
+    cancel.classList.toggle('hidden', !cancelText);
+    $('askOverlay').classList.remove('hidden');
+    setTimeout(() => ok.focus(), 30);
+    return new Promise((resolve) => { askResolve = resolve; });
+  }
+  function closeAsk(result) {
+    $('askOverlay').classList.add('hidden');
+    const r = askResolve;
+    askResolve = null;
+    if (r) r(result);
   }
 
   /* 알림 */
@@ -577,7 +673,10 @@
     G.totalTurns = 0;
     G.turn = null;
     G.stats = { streamerWords: 0, viewerWords: 0, longest: '' };
-    players.forEach((p) => { p.score = 0; p.lastViewerTurn = null; });
+    G.currentViewer = null;
+    G.lastViewerSeq = -1;
+    G.waitingForViewer = false;
+    players.forEach((p) => { p.score = 0; });
     $('history').innerHTML = '';
     $('historyCount').textContent = '';
   }
@@ -592,12 +691,21 @@
   }
 
   async function startGame() {
+    if (seatedCount() === 0) {
+      await ask({
+        title: '아직 착석한 시청자가 없어요',
+        message: `채팅에 ${S.prefix}참여 를 입력한 시청자가 자리에 앉아야 시작할 수 있어요.`,
+        okText: '확인',
+        cancelText: null,
+      });
+      return;
+    }
     resetRound();
     G.phase = 'countdown';
     renderHearts();
     renderBoard();
     renderTurn();
-    updateCooldowns();
+    updateTurnMarks();
     $('resultOverlay').classList.add('hidden');
     const wordEl = $('currentWord');
     for (const n of ['3', '2', '1']) {
@@ -620,6 +728,9 @@
     G.phase = 'idle';
     G.turn = null;
     G.turnId++;
+    G.currentViewer = null;
+    G.waitingForViewer = false;
+    updateTurnMarks();
     renderTurn();
     renderBoard();
     renderHearts();
@@ -628,23 +739,42 @@
   }
 
   function startTurn(side) {
+    let viewer = null;
+    if (side === 'viewers') {
+      viewer = pickNextViewer();
+      if (!viewer) { // 앉은 시청자가 없으면 누군가 !참여 할 때까지 멈춤
+        G.turn = null;
+        G.turnId++;
+        G.currentViewer = null;
+        G.waitingForViewer = true;
+        G.phase = 'paused';
+        G.pausedRemaining = 0;
+        renderTurn();
+        toast(`🪑 앉은 시청자가 없어요 · ${S.prefix}참여 를 기다리는 중`, 'info');
+        return;
+      }
+      G.currentViewer = viewer.id;
+      G.lastViewerSeq = viewer.joinSeq;
+      G.viewerTurnIdx++;
+    } else {
+      G.currentViewer = null;
+    }
     G.turn = side;
     G.turnId++;
     G.totalTurns++;
-    if (side === 'viewers') G.viewerTurnIdx++;
     const sec = side === 'viewers' ? viewerTime() : streamerTime();
     G.duration = sec * 1000;
     G.deadline = performance.now() + G.duration;
     G.lastTickSec = null;
     renderTurn();
     renderBoard();
-    updateCooldowns();
+    updateTurnMarks();
     updateStats();
 
     const last = G.chain[G.chain.length - 1];
     if (side === 'viewers') {
       const ch = last ? startChars(last.word).join('/') : '아무 글자';
-      announce(`[끝말잇기] 시청자 차례! '${ch}'(으)로 시작하는 단어를 ${S.prefix}단어 로 입력 (${fmt(sec)}초)`);
+      announce(`[끝말잇기] ${viewer.nick}님 차례! '${ch}'(으)로 시작하는 단어를 ${S.prefix}단어 로 입력 (${fmt(sec)}초)`);
     }
   }
 
@@ -661,7 +791,7 @@
     G.turnId++;
     renderBoard(true);
     renderTurn();
-    updateCooldowns();
+    updateTurnMarks();
     setTimeout(() => { if (G.phase === 'playing' && G.turn === null) startTurn(next); }, 450);
   }
 
@@ -679,9 +809,12 @@
       teacherSay('으앗…', 'bad');
       addHistory('시간 초과', 'system', '스트리머', 'fail');
     } else {
+      const vp = players.get(G.currentViewer);
+      const who = vp ? vp.nick : '시청자';
       G.viewerLives--;
-      toast(`⏰ 시청자 시간 초과! 목숨 -1 (남은 목숨 ${G.viewerLives})`, 'bad');
-      addHistory('시간 초과', 'system', '시청자', 'fail');
+      toast(`⏰ ${who} 님 시간 초과! 시청자 목숨 -1 (남은 목숨 ${G.viewerLives})`, 'bad');
+      addHistory('시간 초과', 'system', who, 'fail');
+      if (vp) setBubble(vp, '으앗…', 'bad', '시간 초과');
     }
     renderHearts(side);
     renderTurn();
@@ -701,6 +834,8 @@
     G.phase = 'ended';
     G.turn = null;
     G.turnId++;
+    G.currentViewer = null;
+    updateTurnMarks();
     renderTurn();
     updateTimerUI(0, 1);
     $('timerNum').textContent = '--';
@@ -737,7 +872,21 @@
     announce(`[끝말잇기] ${streamerWon ? '스트리머' : '시청자'} 승리! 이어간 단어 ${G.stats.streamerWords + G.stats.viewerWords}개${mvp ? ` · MVP ${mvp.nick}` : ''}`);
   }
 
+  function resumeIfWaitingForViewer() {
+    if (G.waitingForViewer && G.phase === 'paused' && seatedCount() > 0) {
+      G.waitingForViewer = false;
+      G.phase = 'playing';
+      toast('🙋 시청자가 앉았어요! 다시 시작', 'good');
+      startTurn('viewers');
+    }
+  }
+
   function togglePause() {
+    if (G.waitingForViewer) {
+      if (seatedCount() > 0) resumeIfWaitingForViewer();
+      else toast(`아직 앉은 시청자가 없어요 · ${S.prefix}참여 를 기다리는 중`, 'info');
+      return;
+    }
     if (G.phase === 'playing') {
       G.phase = 'paused';
       G.pausedRemaining = Math.max(0, G.deadline - performance.now());
@@ -791,22 +940,22 @@
 
   function viewerAttempt(p, word) {
     const tid = G.turnId;
-    dictLookup(word); // 미리 조회 시작 (순서 판정은 도착 순)
+    dictLookup(word); // 사전 조회 미리 시작
     viewerQueue = viewerQueue.then(async () => {
-      if (G.phase !== 'playing' || G.turn !== 'viewers' || G.turnId !== tid) {
-        setBubble(p, word, 'ignored', '한 발 늦었어요');
+      const stillMine = () => G.phase === 'playing' && G.turn === 'viewers' && G.turnId === tid && G.currentViewer === p.id;
+      if (!stillMine()) {
+        setBubble(p, word, 'ignored', '차례가 지났어요');
         return;
       }
       const r = await validate(word);
-      if (G.phase !== 'playing' || G.turn !== 'viewers' || G.turnId !== tid) {
-        setBubble(p, word, 'ignored', '한 발 늦었어요');
+      if (!stillMine()) {
+        setBubble(p, word, 'ignored', '차례가 지났어요');
         return;
       }
       if (!r.ok) {
         setBubble(p, word, 'bad', r.reason);
         return;
       }
-      p.lastViewerTurn = G.viewerTurnIdx;
       p.score++;
       setBubble(p, word, 'ok', '정답!');
       if (p.el) {
@@ -863,17 +1012,22 @@
       return;
     }
 
-    const p = ensurePlayer(msg.id, msg.nick);
-    if (body === '참가' || body === '입장') {
-      setBubble(p, '참가!', '');
+    const p = getPlayer(msg.id, msg.nick);
+    if (body === '참여' || body === '참가' || body === '입장') {
+      if (joinSeat(p) === 'seated') setBubble(p, '참여!', 'ok', `${seatedPlayers().indexOf(p) + 1}번째 순서`);
       return;
     }
-    if (p.seat == null) return; // 복도 대기 중에는 무시
+    if (body === '대기') {
+      goWaiting(p);
+      toast(`🚶 ${p.nick} 님 대기열 ${waiting.indexOf(p.id) + 1}번`, 'info');
+      return;
+    }
+    if (p.seat == null) return; // 앉지 않은 사람의 채팅은 무시
 
     if (G.phase === 'playing' && G.turn === 'viewers') {
-      const left = cooldownLeft(p);
-      if (left > 0) {
-        setBubble(p, word, 'ignored', `${left}턴 휴식 중`);
+      if (G.currentViewer !== p.id) {
+        const cur = players.get(G.currentViewer);
+        setBubble(p, word, 'ignored', cur ? `지금은 ${cur.nick} 님 차례` : '차례가 아니에요');
         return;
       }
       setBubble(p, word);
@@ -1022,9 +1176,9 @@
    * ======================================================= */
   const form = $('settingsForm');
   const NUM_KEYS = ['streamerLives', 'viewerLives', 'viewerStartTime', 'viewerMinTime', 'viewerTimeDecrease',
-    'streamerTimeMultiplier', 'maxSeats', 'cooldownTurns', 'minWordLength', 'volume', 'bubbleSeconds'];
-  const BOOL_KEYS = ['dueum', 'useDict', 'announce', 'showTestPanel'];
-  const STR_KEYS = ['cooldownMode', 'firstTurn', 'prefix', 'avatarStyle'];
+    'streamerTimeMultiplier', 'maxSeats', 'minWordLength', 'volume', 'bubbleSeconds'];
+  const BOOL_KEYS = ['dueum', 'useDict', 'announce', 'showTestPanel', 'showWaitingPanel'];
+  const STR_KEYS = ['firstTurn', 'prefix', 'avatarStyle'];
 
   function fillForm(src) {
     NUM_KEYS.forEach((k) => { form.elements[k].value = src[k]; });
@@ -1042,7 +1196,7 @@
       return n;
     };
     NUM_KEYS.forEach((k) => { out[k] = clamp(form.elements[k].value, form.elements[k]); });
-    ['streamerLives', 'viewerLives', 'maxSeats', 'cooldownTurns', 'minWordLength'].forEach((k) => { out[k] = Math.round(out[k]); });
+    ['streamerLives', 'viewerLives', 'maxSeats', 'minWordLength'].forEach((k) => { out[k] = Math.round(out[k]); });
     BOOL_KEYS.forEach((k) => { out[k] = form.elements[k].checked; });
     STR_KEYS.forEach((k) => { out[k] = form.elements[k].value; });
     out.prefix = (out.prefix || '!').trim() || '!';
@@ -1050,18 +1204,17 @@
     return out;
   }
   function syncFormState() {
-    form.elements.cooldownTurns.disabled = form.elements.cooldownMode.value !== 'manual';
     const t = readForm();
     const steps = t.viewerTimeDecrease > 0 ? Math.ceil((t.viewerStartTime - t.viewerMinTime) / t.viewerTimeDecrease) + 1 : null;
-    const cd = t.cooldownMode === 'auto' ? (t.maxSeats <= 5 ? 2 : 3) : t.cooldownTurns;
     $('timePreview').textContent =
       `시청자 ${fmt(t.viewerStartTime)}초 → 최소 ${fmt(t.viewerMinTime)}초${steps ? ` (${steps}번째 시청자 턴부터)` : ''} · ` +
-      `스트리머 ${fmt(t.viewerStartTime * t.streamerTimeMultiplier)}초 → ${fmt(t.viewerMinTime * t.streamerTimeMultiplier)}초 · 쉬는 턴 ${cd}`;
+      `스트리머 ${fmt(t.viewerStartTime * t.streamerTimeMultiplier)}초 → ${fmt(t.viewerMinTime * t.streamerTimeMultiplier)}초`;
   }
   form.addEventListener('input', syncFormState);
 
   function applySettings() {
     $('testPanel').classList.toggle('hidden', !S.showTestPanel);
+    document.querySelector('.waiting-panel').classList.toggle('hidden', !S.showWaitingPanel);
     if (seats.length !== S.maxSeats) resizeSeats(S.maxSeats);
     else renderSeats();
     renderHearts();
@@ -1087,11 +1240,13 @@
     toast(G.phase === 'playing' ? '저장됨 (목숨은 다음 게임부터 적용)' : '설정 저장 완료', 'good');
   });
   $('resetSettingsBtn').addEventListener('click', () => fillForm(DEFAULTS));
-  $('clearSeatsBtn').addEventListener('click', () => {
-    if (!confirm('모든 좌석과 대기열을 비울까요?')) return;
+  $('clearSeatsBtn').addEventListener('click', async () => {
+    const ok = await ask({ title: '좌석 비우기', message: '모든 좌석과 대기열을 비울까요?', okText: '비우기', danger: true });
+    if (!ok) return;
     players.clear();
     waiting.length = 0;
     seats = seats.map(() => null);
+    if (G.phase === 'playing' || G.phase === 'paused') stopGame();
     renderSeats();
     renderWaiting();
   });
@@ -1099,13 +1254,27 @@
   /* =========================================================
    * 버튼 · 키보드
    * ======================================================= */
-  $('startBtn').addEventListener('click', () => {
-    if (G.phase === 'idle' || G.phase === 'ended') startGame();
-    else if (confirm('게임을 그만할까요?')) stopGame();
+  $('startBtn').addEventListener('click', async () => {
+    if (G.phase === 'idle' || G.phase === 'ended') { startGame(); return; }
+    // 묻는 동안 타이머가 흐르지 않게 잠깐 멈춤
+    const wasPlaying = G.phase === 'playing';
+    if (wasPlaying) togglePause();
+    const ok = await ask({
+      title: '게임을 그만할까요?',
+      message: '지금까지의 진행 상황은 사라지고, 착석한 시청자는 그대로 남아요.',
+      okText: '그만하기',
+      cancelText: '계속하기',
+      danger: true,
+    });
+    if (ok) stopGame();
+    else if (wasPlaying && G.phase === 'paused') togglePause();
   });
   $('pauseBtn').addEventListener('click', togglePause);
   $('skipBtn').addEventListener('click', skipWord);
   $('againBtn').addEventListener('click', startGame);
+  $('askOk').addEventListener('click', () => closeAsk(true));
+  $('askCancel').addEventListener('click', () => closeAsk(false));
+  $('askOverlay').addEventListener('click', (e) => { if (e.target.id === 'askOverlay') closeAsk(false); });
   $('closeResultBtn').addEventListener('click', () => $('resultOverlay').classList.add('hidden'));
 
   $('streamerForm').addEventListener('submit', (e) => {
@@ -1115,7 +1284,7 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeSettings(); $('resultOverlay').classList.add('hidden'); }
+    if (e.key === 'Escape') { if (askResolve) { closeAsk(false); return; } closeSettings(); $('resultOverlay').classList.add('hidden'); }
   });
 
   /* 테스트 채팅 */
@@ -1131,7 +1300,7 @@
   $('testBots').addEventListener('click', () => {
     for (let i = 0; i < 3; i++) {
       const nick = `${BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]}${Math.floor(Math.random() * 90 + 10)}`;
-      setTimeout(() => onChat({ id: `test:${nick}`, nick, content: `${S.prefix}참가`, isStreamer: false }), i * 250);
+      setTimeout(() => onChat({ id: `test:${nick}`, nick, content: `${S.prefix}참여`, isStreamer: false }), i * 250);
     }
   });
 

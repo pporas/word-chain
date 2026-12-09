@@ -107,8 +107,12 @@
     <aside class="side">
       <div class="panel howto">
         <h2>참여 방법</h2>
-        <p>채팅에 <b class="kbd" id="prefixShow1">!</b><b>단어</b> 를 입력하세요.</p>
-        <p class="muted">처음 <b id="prefixShow2">!</b>로 말하면 빈 자리에 앉아요. 단어를 맞힌 사람은 <b id="cooldownShow">2</b>턴 쉬어요.</p>
+        <ol class="howto-steps">
+          <li><b class="kbd"><span class="prefix-show">!</span>참여</b> 로 자리에 앉아요</li>
+          <li>스트리머가 시작하면 <b>앉은 순서대로</b> 차례가 와요</li>
+          <li>내 차례에 <b class="kbd"><span class="prefix-show">!</span>단어</b> 를 입력!</li>
+        </ol>
+        <p class="muted small">자리가 꽉 찼으면 <b><span class="prefix-show">!</span>대기</b> 로 줄 서기 · <b><span class="prefix-show">!</span>퇴장</b> 으로 나가기</p>
         <div class="howto-stats">
           <span>좌석 <b id="seatStat">0/8</b></span>
           <span>대기 <b id="waitStat">0</b></span>
@@ -130,7 +134,7 @@
         <h2>테스트 채팅 <span class="muted small">(로그인 없이 확인용)</span></h2>
         <form id="testForm" class="test-form" autocomplete="off">
           <input id="testNick" type="text" placeholder="닉네임" value="시청자1" maxlength="12">
-          <input id="testMsg" type="text" placeholder="!사과" maxlength="40">
+          <input id="testMsg" type="text" placeholder="!참여 / !사과" maxlength="40">
           <button class="btn btn-primary" type="submit">보내기</button>
         </form>
         <button id="testBots" class="btn btn-ghost small-btn" type="button">랜덤 시청자 3명 입장</button>
@@ -180,16 +184,10 @@
         </fieldset>
 
         <fieldset>
-          <legend>인원 · 턴 중복 제한</legend>
+          <legend>인원 · 순서</legend>
           <label>방 최대 인원 (좌석 수) <input type="number" name="maxSeats" min="2" max="30"></label>
-          <label>턴 중복 제한
-            <select name="cooldownMode">
-              <option value="auto">자동 (5명 이하 2턴 / 6명 이상 3턴)</option>
-              <option value="manual">직접 입력</option>
-            </select>
-          </label>
-          <label>쉬는 턴 수 (직접 입력) <input type="number" name="cooldownTurns" min="0" max="20"></label>
-          <p class="hint">단어를 맞힌 시청자는 지정한 턴 동안 입력이 무시됩니다. 앉은 사람이 적으면 (인원-1)턴까지만 쉬어요.</p>
+          <p class="hint">시청자는 <b>!참여</b> 로 앉은 순서대로 한 명씩 차례가 와요. 자기 차례가 아닐 때 친 단어는 무시돼요.
+            자리가 꽉 차면 <b>!대기</b> 로 대기열에 들어가고, 자리가 나면 앞사람부터 앉아요.</p>
         </fieldset>
 
         <fieldset>
@@ -218,7 +216,8 @@
           </label>
           <label>효과음 볼륨 <input type="range" name="volume" min="0" max="1" step="0.05"></label>
           <label>말풍선 표시 시간 (초) <input type="number" name="bubbleSeconds" min="1" max="20"></label>
-          <label class="check"><input type="checkbox" name="showTestPanel"> 테스트 채팅 패널 보이기</label>
+          <label class="check"><input type="checkbox" name="showTestPanel"> 테스트 채팅 보이기</label>
+          <label class="check"><input type="checkbox" name="showWaitingPanel"> 대기열 보이기</label>
         </fieldset>
 
         <fieldset class="server-status">
@@ -234,6 +233,19 @@
         <button type="submit" class="btn btn-primary">저장</button>
       </div>
     </form>
+  </div>
+
+  <!-- 확인 창 -->
+  <div class="overlay hidden" id="askOverlay">
+    <div class="ask-card" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+      <div class="ask-icon">🔔</div>
+      <h2 id="askTitle">확인</h2>
+      <p id="askMessage"></p>
+      <div class="result-actions">
+        <button type="button" class="btn btn-ghost" id="askCancel">취소</button>
+        <button type="button" class="btn btn-primary" id="askOk">확인</button>
+      </div>
+    </div>
   </div>
 
   <script src="vendor/socket.io-2.0.3.js"></script>
