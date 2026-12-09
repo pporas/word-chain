@@ -1,5 +1,5 @@
 # Cloudflare Workers 설정 (Static Assets + Worker)
-name = "chzzk-word-chain"
+name = "word-chain"
 main = "src/worker.js"
 compatibility_date = "2025-11-01"
 workers_dev = true
@@ -14,7 +14,7 @@ binding = "ASSETS"
 # 로그인·API 경로는 항상 Worker 가 먼저 처리
 run_worker_first = ["/auth/*", "/api/*"]
 
-# 실시간 로그 (대시보드 → Workers → chzzk-word-chain → Logs)
+# 실시간 로그 (대시보드 → Workers → word-chain → Logs)
 [observability]
 enabled = true
 head_sampling_rate = 1

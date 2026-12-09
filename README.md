@@ -29,7 +29,7 @@ Cloudflare Workers(정적 파일 + 로그인 서버)에 올려서 사용합니�
    - 채팅 메시지 조회
    - 채팅 메시지 쓰기 (선택: "치지직 채팅으로 차례 안내" 기능을 쓸 때)
 3. **로그인 리디렉션 URL**에 배포 주소를 등록합니다.
-   - `https://chzzk-word-chain.<내 계정>.workers.dev/auth/callback`
+   - `https://word-chain.<내 계정>.workers.dev/auth/callback`
    - 로컬 테스트용: `http://localhost:8787/auth/callback`
 4. Client ID와 Client Secret을 복사해 둡니다.
 
@@ -46,17 +46,17 @@ npx wrangler secret put CHZZK_CLIENT_SECRET
 npx wrangler secret put STDICT_KEY          # 선택
 npm run deploy
 ```
-배포가 끝나면 `https://chzzk-word-chain.<내 계정>.workers.dev` 가 출력됩니다.
+배포가 끝나면 `https://word-chain.<내 계정>.workers.dev` 가 출력됩니다.
 이 주소가 1단계의 리디렉션 URL과 같아야 합니다.
 
 **커스텀 도메인을 쓸 때:** Cloudflare 대시보드 → Workers → 이 Worker → Settings → Domains & Routes 에서 도메인을 연결합니다.
 그다음 `wrangler.toml`의 `REDIRECT_URI`를 `https://내도메인/auth/callback` 으로 적고, 치지직 개발자 센터에도 같은 주소를 등록합니다.
 
 ### GitHub 연동 자동 배포 (선택)
-Cloudflare 대시보드 → Workers & Pages → `chzzk-word-chain` → Settings → **Build** 에서 이 GitHub 저장소를 연결하면, `main`에 푸시할 때마다 자동으로 배포됩니다.
+Cloudflare 대시보드 → Workers & Pages → `word-chain` → Settings → **Build** 에서 이 GitHub 저장소를 연결하면, `main`에 푸시할 때마다 자동으로 배포됩니다.
 - Build command: `npm ci`
 - Deploy command: `npx wrangler deploy`
-- Worker 이름은 `wrangler.toml`의 `name`(`chzzk-word-chain`)과 같아야 합니다.
+- Worker 이름은 `wrangler.toml`의 `name`(`word-chain`)과 같아야 합니다.
 
 ### 설정 파일에 들어 있는 것 (`wrangler.toml`, `public/_headers`)
 - `keep_vars = true`: 대시보드에서 넣은 변수를 배포할 때 지우지 않습니다.
