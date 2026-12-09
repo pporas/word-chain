@@ -35,8 +35,15 @@ export default {
       }
       if (path === '/api/dict') return dict(env, url, ctx);
       if (path === '/api/config') {
-        return json({ login: !!(env.CHZZK_CLIENT_ID && env.CHZZK_CLIENT_SECRET), dict: !!env.STDICT_KEY });
+        const missing = ['CHZZK_CLIENT_ID', 'CHZZK_CLIENT_SECRET'].filter((k) => !env[k]);
+        return json({
+          login: missing.length === 0,
+          dict: !!env.STDICT_KEY,
+          missing,
+          redirectUri: redirectUri(env, url),
+        });
       }
+      if (path === '/api/health') return json({ ok: true, time: new Date().toISOString() });
     } catch (e) {
       return json({ error: 'server_error', message: String(e && e.message || e) }, 500);
     }
@@ -53,7 +60,9 @@ function redirectUri(env, url) {
 }
 
 function login(request, env, url) {
-  if (!env.CHZZK_CLIENT_ID) return new Response('CHZZK_CLIENT_ID 가 설정되지 않았습니다.', { status: 500 });
+  if (!env.CHZZK_CLIENT_ID || !env.CHZZK_CLIENT_SECRET) {
+    return errorPage('서버에 CHZZK_CLIENT_ID / CHZZK_CLIENT_SECRET 이 설정되지 않았습니다.', 500);
+  }
   const state = crypto.randomUUID();
   const target = new URL(CHZZK_AUTH);
   target.searchParams.set('clientId', env.CHZZK_CLIENT_ID);
@@ -72,8 +81,11 @@ async function callback(request, env, url) {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const saved = getCookie(request, COOKIE_STATE);
+  if (url.searchParams.get('error')) {
+    return errorPage(`치지직 로그인이 취소되었거나 실패했습니다. (${url.searchParams.get('error')})`, 400);
+  }
   if (!code || !state || state !== saved) {
-    return new Response('로그인 상태값이 맞지 않습니다. 다시 시도해 주세요.', { status: 400 });
+    return errorPage('로그인 상태값이 맞지 않습니다. 같은 브라우저에서 다시 로그인해 주세요.', 400);
   }
   const res = await fetch(`${CHZZK_API}/auth/v1/token`, {
     method: 'POST',
@@ -89,7 +101,8 @@ async function callback(request, env, url) {
   const body = await res.json().catch(() => ({}));
   const tok = body.content || body;
   if (!res.ok || !tok.accessToken) {
-    return new Response(`토큰 발급 실패: ${JSON.stringify(body)}`, { status: 502 });
+    console.error('token exchange failed', res.status, JSON.stringify(body));
+    return errorPage(`토큰 발급 실패 (${res.status}). Client ID/Secret 과 리디렉션 URL(${redirectUri(env, url)}) 을 확인해 주세요.`, 502);
   }
   const headers = new Headers({ Location: '/' });
   tokenCookies(tok).forEach((c) => headers.append('Set-Cookie', c));
@@ -208,6 +221,17 @@ async function dict(env, url, ctx) {
 }
 
 /* ---------------- 유틸 ---------------- */
+
+function errorPage(message, status) {
+  const esc = String(message).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const html = `<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><title>로그인 오류</title>
+<body style="font-family:sans-serif;background:#fff8ea;display:grid;place-items:center;height:100vh;margin:0">
+<div style="background:#fff;padding:28px 36px;border-radius:20px;box-shadow:0 6px 0 #f0e2c8;max-width:520px;text-align:center">
+<h2 style="color:#ff7a59;margin-top:0">로그인 오류</h2><p>${esc}</p>
+<a href="/" style="display:inline-block;margin-top:10px;padding:10px 18px;background:#2ec49a;color:#fff;border-radius:12px;text-decoration:none">게임으로 돌아가기</a>
+</div></body></html>`;
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
 
 function json(obj, status = 200, cacheControl = 'no-store') {
   return new Response(JSON.stringify(obj), {

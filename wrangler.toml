@@ -2,18 +2,27 @@
 name = "chzzk-word-chain"
 main = "src/worker.js"
 compatibility_date = "2025-11-01"
+workers_dev = true
+
+# 대시보드에서 넣은 변수(텍스트 변수 포함)를 배포할 때 지우지 않고 유지합니다.
+# 치지직 키를 Secret 이 아닌 일반 변수로 넣었어도 안전하게 남습니다.
+keep_vars = true
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
-# /auth/*, /api/* 는 정적 파일이 없으므로 자동으로 Worker 가 처리합니다.
+# 로그인·API 경로는 항상 Worker 가 먼저 처리
+run_worker_first = ["/auth/*", "/api/*"]
 
-[vars]
-# 비워두면 "<접속한 주소>/auth/callback" 을 자동 사용합니다.
-# 커스텀 도메인을 쓰면 치지직 개발자 센터에 등록한 주소와 똑같이 적어주세요.
-REDIRECT_URI = ""
+# 실시간 로그 (대시보드 → Workers → chzzk-word-chain → Logs)
+[observability]
+enabled = true
+head_sampling_rate = 1
 
-# 비밀값은 여기에 적지 말고 아래 명령으로 등록하세요.
-#   npx wrangler secret put CHZZK_CLIENT_ID
-#   npx wrangler secret put CHZZK_CLIENT_SECRET
-#   npx wrangler secret put STDICT_KEY      (선택: 표준국어대사전 단어 검사)
+# ── 환경 변수 / Secret ───────────────────────────────────────────
+# 여기에는 적지 말고 대시보드(Settings → Variables and Secrets) 또는 아래 명령으로 넣으세요.
+#   npx wrangler secret put CHZZK_CLIENT_ID       (필수)
+#   npx wrangler secret put CHZZK_CLIENT_SECRET   (필수)
+#   npx wrangler secret put STDICT_KEY            (선택: 표준국어대사전 단어 검사)
+#   REDIRECT_URI                                  (선택: 커스텀 도메인일 때만.
+#                                                  비우면 "<접속 주소>/auth/callback" 자동 사용)

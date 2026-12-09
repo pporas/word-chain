@@ -52,6 +52,23 @@ npm run deploy
 **커스텀 도메인을 쓸 때:** Cloudflare 대시보드 → Workers → 이 Worker → Settings → Domains & Routes 에서 도메인을 연결합니다.
 그다음 `wrangler.toml`의 `REDIRECT_URI`를 `https://내도메인/auth/callback` 으로 적고, 치지직 개발자 센터에도 같은 주소를 등록합니다.
 
+### GitHub 연동 자동 배포 (선택)
+Cloudflare 대시보드 → Workers & Pages → `chzzk-word-chain` → Settings → **Build** 에서 이 GitHub 저장소를 연결하면, `main`에 푸시할 때마다 자동으로 배포됩니다.
+- Build command: `npm ci`
+- Deploy command: `npx wrangler deploy`
+- Worker 이름은 `wrangler.toml`의 `name`(`chzzk-word-chain`)과 같아야 합니다.
+
+### 설정 파일에 들어 있는 것 (`wrangler.toml`, `public/_headers`)
+- `keep_vars = true`: 대시보드에서 넣은 변수를 배포할 때 지우지 않습니다.
+- `run_worker_first`: `/auth/*`, `/api/*`는 항상 Worker가 처리합니다.
+- `observability`: 대시보드 **Logs** 탭에서 로그인 실패 같은 오류 로그를 볼 수 있습니다.
+- `_headers`: 보안 헤더를 붙이고, 캐시를 정합니다. 화면 파일은 짧게, `vendor/` 파일은 길게 캐시합니다.
+
+### 배포 후 확인
+- `https://<주소>/api/health` → `{"ok":true}`
+- `https://<주소>/api/config` → `"login": true` 이면 치지직 키가 정상입니다. 여기 나오는 `redirectUri`가 치지직 개발자 센터에 등록한 주소와 **글자 하나까지 같아야** 합니다.
+- 게임 화면 ⚙ 설정 맨 아래 **서버 상태**에서도 같은 내용을 볼 수 있습니다.
+
 ### 4. 방송에서 쓰기
 1. 배포 주소를 열고 **치지직 로그인**을 누릅니다. 오른쪽 위 점이 초록색이 되면 채팅이 연결된 것입니다.
 2. OBS에서는 **윈도우 캡처**로 브라우저 창을 잡는 방식을 권장합니다. 스트리머가 화면에서 직접 단어를 입력하기 때문입니다.

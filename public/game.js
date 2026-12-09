@@ -904,6 +904,10 @@
       const cfg = await res.json();
       serverOk = true;
       dictAvailable = !!cfg.dict;
+      $('redirectShow').textContent = cfg.redirectUri || '-';
+      $('serverStatus').textContent = cfg.login
+        ? `치지직 키 ✅ · 사전 키 ${cfg.dict ? '✅' : '없음 (검사 생략)'}`
+        : `치지직 키 없음: ${(cfg.missing || []).join(', ')}`;
       if (!cfg.login) {
         $('loginBtn').classList.add('hidden');
         $('channelName').textContent = '서버 키 미설정 (테스트 모드)';
@@ -912,6 +916,7 @@
     } catch {
       serverOk = false;
       $('loginBtn').classList.add('hidden');
+      $('serverStatus').textContent = '서버에 연결할 수 없어요 (파일로 직접 열었거나 Worker 오류)';
       $('channelName').textContent = '오프라인 (테스트 모드)';
       return;
     } finally {
