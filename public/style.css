@@ -672,3 +672,14 @@ fieldset label.check { justify-content: flex-start; }
 .ask-input { width: 100%; font-size: 20px; padding: 10px 14px; border-radius: 14px; border: 3px solid var(--line); outline: none; font-family: 'Jua'; text-align: center; margin-bottom: 16px; }
 .ask-input:focus { border-color: var(--yellow); }
 .streamer-input.my-turn input { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255, 107, 139, .18); }
+
+/* 남자 캐릭터: 진한 눈썹, 옅은 볼터치 / 여자 캐릭터: 속눈썹 */
+.g-m .av-head::before {
+  content: ''; position: absolute; top: 20px; left: 13px; right: 13px; height: 3px; z-index: 3; border-radius: 2px;
+  background: linear-gradient(90deg, var(--ink-face) 0 11px, transparent 11px calc(100% - 11px), var(--ink-face) calc(100% - 11px));
+  opacity: .75;
+}
+.g-m .cheek { opacity: .28; }
+.g-f .eye.l { box-shadow: -2px -2px 0 -1px var(--ink-face); }
+.g-f .eye.r { box-shadow: 2px -2px 0 -1px var(--ink-face); }
+.avatar.mannequin .av-head::before { display: none; }

@@ -16,7 +16,7 @@
     viewerTimeDecrease: 0.5,
     streamerTimeMultiplier: 2,
     maxSeats: 8,
-    mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 7개)
+    mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 5개)
     firstTurn: 'streamer',
     minWordLength: 2,
     prefix: '!',
@@ -25,6 +25,7 @@
     banHanbang: true,
     announce: false,
     avatarStyle: 'human',
+    avatarGender: 'random', // random / m(남자만) / f(여자만)
     volume: 0.5,
     bubbleSeconds: 5,
     showTestPanel: true,
@@ -163,7 +164,7 @@
   /* =========================================================
    * 캐릭터
    * ======================================================= */
-  const SKINS = ['#ffe0c7', '#f9d3b0', '#f1c29a', '#e7b48a', '#fde7d6'];
+  const SKINS = ['#ffe0c7']; // 피부색은 모두 같은 밝은 톤
   const HAIRS = ['#3b2a20', '#5a3825', '#2b2b2b', '#8a5a3b', '#d9a25b', '#ff9fb5', '#7a9cff'];
   const SHIRTS = ['#ff7a59', '#4aa3ff', '#2ec49a', '#ffd257', '#b18cff', '#ff6b8b', '#5fd0e0', '#9ad154', '#ffa24a'];
   // 남성체 / 여성체 머리 모양과 소품
@@ -181,7 +182,7 @@
   function lookFor(id) {
     const h = hash(String(id));
     const h2 = hash(`${id}#2`);
-    const gender = (h2 >>> 12) & 1 ? 'f' : 'm';
+    const gender = S.avatarGender === 'm' || S.avatarGender === 'f' ? S.avatarGender : ((h2 >>> 12) & 1 ? 'f' : 'm');
     const styles = gender === 'f' ? HAIR_F : HAIR_M;
     const accs = gender === 'f' ? ACC_F : ACC_M;
     return {
@@ -234,7 +235,7 @@
    * ======================================================= */
   let joinCounter = 0; // 착석 순번
   const MAX_SEATS = 10;
-  const UNLIMITED_SEATS = 7;
+  const UNLIMITED_SEATS = 5;
   function isUnlimited() { return S.mode === 'unlimited'; }
   function seatCount() { return isUnlimited() ? UNLIMITED_SEATS : Math.min(MAX_SEATS, S.maxSeats); }
 
@@ -561,10 +562,15 @@
   }
 
   const teacher = { el: $('teacher'), bubble: null };
+  /** 교탁의 스트리머 모습 (로그인하면 채널마다 다르게, 남/여 설정 따름) */
+  function refreshTeacherAvatar() {
+    const base = me ? lookFor(me.channelId || me.channelName) : lookFor('streamer');
+    const look = { ...base, shirt: '#ff6b8b', mannequin: false };
+    const old = $('streamerAvatar');
+    if (old) old.replaceWith(Object.assign(buildAvatar(look), { id: 'streamerAvatar' }));
+  }
   function teacherSay(text, cls = '', sub = '') { setBubble(teacher, text, cls, sub); }
-  teacher.el.querySelector('#streamerAvatar').replaceWith(
-    Object.assign(buildAvatar({ gender: 'f', skin: '#ffe0c7', hair: '#3b2a20', shirt: '#ff6b8b', style: 'long', acc: 'pin', mouth: 'smile', blink: 1, mannequin: false }), { id: 'streamerAvatar' }),
-  );
+  refreshTeacherAvatar();
 
   /* 칠판 */
   function renderBoard(animate) {
@@ -708,6 +714,22 @@
   /** 이번 게임에서 사전 검사를 하는지 */
   function dictOn() { return S.useDict && !G.dictSkip; }
 
+  // 한 번 확인한 결과는 브라우저에 저장해서 다음부터는 바로 판정
+  const STORE_KEY = 'wordchain.dict.v1';
+  const store = (() => {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch { return {}; }
+  })();
+  let storeTimer = null;
+  function remember(key, value) {
+    store[key] = value;
+    clearTimeout(storeTimer);
+    storeTimer = setTimeout(() => {
+      const keys = Object.keys(store);
+      if (keys.length > 20000) keys.slice(0, keys.length - 20000).forEach((k) => delete store[k]);
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* 저장 공간 부족은 무시 */ }
+    }, 1000);
+  }
+
   function fetchDict(word) {
     return fetch(`/api/dict?q=${encodeURIComponent(word)}`, { cache: 'no-store' })
       .then((r) => r.json())
@@ -716,9 +738,12 @@
   }
   function dictLookup(word) {
     if (!dictOn() || !dictAvailable) return Promise.resolve({ exists: null, error: null });
+    const saved = store[`w:${word}`];
+    if (saved !== undefined) return Promise.resolve({ exists: saved, error: null });
     if (!dictCache.has(word)) {
       const pr = fetchDict(word).then((r) => {
         if (r.exists === null) dictCache.delete(word); // 실패한 결과는 저장하지 않음
+        else remember(`w:${word}`, r.exists);
         return r;
       });
       dictCache.set(word, pr);
@@ -730,12 +755,18 @@
   const nextCache = new Map();
   function nextLookup(ch) {
     const key = `${ch}/${S.minWordLength}`;
+    const saved = store[`n:${key}`];
+    if (saved !== undefined) return Promise.resolve({ possible: saved, error: null });
     if (!nextCache.has(key)) {
       const pr = fetch(`/api/next?c=${encodeURIComponent(ch)}&min=${S.minWordLength}`, { cache: 'no-store' })
         .then((r) => r.json())
         .then((j) => ({ possible: j.possible ?? null, error: j.error || null }))
         .catch((e) => ({ possible: null, error: String(e && e.message || e) }))
-        .then((r) => { if (r.possible === null) nextCache.delete(key); return r; });
+        .then((r) => {
+          if (r.possible === null) nextCache.delete(key);
+          else remember(`n:${key}`, r.possible);
+          return r;
+        });
       nextCache.set(key, pr);
     }
     return nextCache.get(key);
@@ -757,9 +788,12 @@
       if (!allowed.includes(word[0])) return { ok: false, reason: `'${allowed.join('/')}'(으)로 시작해야 해요` };
     }
     if (G.used.has(word)) return { ok: false, reason: '이미 나온 단어' };
+    if (dictOn() && !dictAvailable) return { ok: false, reason: '사전 연결 안 됨' };
+    // 사전 등재 확인과 한방 단어 확인을 동시에 (기다리는 시간 = 둘 중 긴 쪽)
+    const ends = hanbangOn() ? startChars(word) : [];
+    const [dictR, ...nextR] = await Promise.all([dictLookup(word), ...ends.map((c) => nextLookup(c))]);
     if (dictOn()) {
-      if (!dictAvailable) return { ok: false, reason: '사전 연결 안 됨' };
-      let r = await dictLookup(word);
+      let r = dictR;
       if (r.exists === null) r = await dictLookup(word); // 한 번 더 시도
       if (r.exists === false) return { ok: false, reason: '국어사전에 없는 단어' };
       if (r.exists === null) {
@@ -770,20 +804,16 @@
         return { ok: false, reason: '사전 확인 실패 · 다시 입력' };
       }
     }
-    if (hanbangOn()) {
+    if (ends.length && !nextR.some((r) => r.possible === true)) {
       // 끝 글자(두음법칙 포함)로 시작하는 단어가 하나도 없으면 한방 단어
-      const ends = startChars(word);
-      const results = await Promise.all(ends.map((c) => nextLookup(c)));
-      if (!results.some((r) => r.possible === true)) {
-        if (results.every((r) => r.possible === false)) {
-          return { ok: false, reason: `한방 단어 금지 ('${ends.join('/')}'로 잇는 말이 없어요)` };
-        }
-        // 확인에 실패한 경우는 막지 않고 넘어감
-        const err = results.find((r) => r.error);
-        if (Date.now() - lastDictErrorToast > 5000) {
-          lastDictErrorToast = Date.now();
-          toast(`📕 한방 단어 확인 실패${err ? `: ${err.error}` : ''} · 이번 단어는 통과`, 'info');
-        }
+      if (nextR.every((r) => r.possible === false)) {
+        return { ok: false, reason: `한방 단어 금지 ('${ends.join('/')}'로 잇는 말이 없어요)` };
+      }
+      // 확인에 실패한 경우는 막지 않고 넘어감
+      const err = nextR.find((r) => r.error);
+      if (Date.now() - lastDictErrorToast > 5000) {
+        lastDictErrorToast = Date.now();
+        toast(`📕 한방 단어 확인 실패${err ? `: ${err.error}` : ''} · 이번 단어는 통과`, 'info');
       }
     }
     return { ok: true };
@@ -1086,14 +1116,7 @@
   }
 
   /** 단어장(입력 기록) 초기화: 이미 나온 단어도 다시 쓸 수 있게 됨 */
-  async function resetHistory() {
-    const ok = await ask({
-      title: '입력 기록 초기화',
-      message: '단어장을 비우고, 이미 나온 단어도 다시 쓸 수 있게 해요.',
-      okText: '초기화',
-      danger: true,
-    });
-    if (!ok) return;
+  function resetHistory() {
     $('history').innerHTML = '';
     G.used = new Set();
     const last = G.chain[G.chain.length - 1];
@@ -1314,8 +1337,7 @@
     me = j.content || j;
     $('channelName').textContent = me.channelName || '스트리머';
     $('streamerName').textContent = me.channelName || '스트리머';
-    const look = { ...lookFor(me.channelId || me.channelName), shirt: '#ff6b8b' };
-    $('streamerAvatar').replaceWith(Object.assign(buildAvatar(look), { id: 'streamerAvatar' }));
+    refreshTeacherAvatar();
     $('loginBtn').classList.add('hidden');
     $('logoutBtn').classList.remove('hidden');
     connectChat();
@@ -1408,7 +1430,7 @@
   const NUM_KEYS = ['streamerLives', 'viewerLives', 'viewerStartTime', 'viewerMinTime', 'viewerTimeDecrease',
     'streamerTimeMultiplier', 'maxSeats', 'minWordLength', 'volume', 'bubbleSeconds'];
   const BOOL_KEYS = ['dueum', 'useDict', 'banHanbang', 'announce', 'showTestPanel', 'showWaitingPanel'];
-  const STR_KEYS = ['mode', 'firstTurn', 'prefix', 'avatarStyle'];
+  const STR_KEYS = ['mode', 'avatarGender', 'firstTurn', 'prefix', 'avatarStyle'];
 
   function fillForm(src) {
     NUM_KEYS.forEach((k) => { if (form.elements[k]) form.elements[k].value = src[k]; });
@@ -1475,10 +1497,10 @@
   $('settingsOverlay').addEventListener('click', (e) => { if (e.target.id === 'settingsOverlay') closeSettings(); });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const prevStyle = S.avatarStyle;
     S = readForm();
     saveSettings();
-    if (prevStyle !== S.avatarStyle) players.forEach((p) => { p.justJoined = false; });
+    players.forEach((p) => { p.look = lookFor(p.id); p.justJoined = false; });
+    refreshTeacherAvatar();
     applySettings();
     closeSettings();
     toast(G.phase === 'playing' ? '저장됨 (목숨은 다음 게임부터 적용)' : '설정 저장 완료', 'good');

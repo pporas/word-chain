@@ -252,8 +252,8 @@ async function nextWords(env, url, ctx) {
   if (!/^[가-힣]$/.test(c)) return json({ c, possible: false });
   if (!env.STDICT_KEY) return json({ c, possible: null });
 
-  return cached(ctx, `next/v1/${encodeURIComponent(c)}/${min}`, 2592000, async () => {
-    const r = await stdictSearch(env, c, 'start', 100);
+  return cached(ctx, `next/v2/${encodeURIComponent(c)}/${min}`, 2592000, async () => {
+    const r = await stdictSearch(env, c, 'start', 10);
     if (r.error) {
       console.error('stdict next error', c, r.error);
       return { c, possible: null, error: r.error };
