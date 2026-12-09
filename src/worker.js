@@ -34,6 +34,7 @@ export default {
           { message: String(message || '').slice(0, 100) });
       }
       if (path === '/api/dict') return dict(env, url, ctx);
+      if (path === '/api/next') return nextWords(env, url, ctx);
       if (path === '/api/config') {
         const missing = ['CHZZK_CLIENT_ID', 'CHZZK_CLIENT_SECRET'].filter((k) => !env[k]);
         return json({
@@ -180,18 +181,10 @@ async function proxy(request, env, method, apiPath, payload) {
   return new Response(text || '{}', { status: res.status, headers });
 }
 
-/* ---------------- 표준국어대사전 단어 확인 ---------------- */
+/* ---------------- 표준국어대사전 ---------------- */
 
-async function dict(env, url, ctx) {
-  const q = (url.searchParams.get('q') || '').trim();
-  if (!/^[가-힣]{1,20}$/.test(q)) return json({ q, exists: false });
-  if (!env.STDICT_KEY) return json({ q, exists: null }); // 사전 미설정 → 검사 생략
-
-  const cache = caches.default;
-  const cacheKey = new Request(`https://dict-cache.local/v2/${encodeURIComponent(q)}`) // v2: 예전(잘못 저장된) 캐시 무시;
-  const hit = await cache.match(cacheKey);
-  if (hit) return hit;
-
+/** 표준국어대사전 검색 (명사·어휘만). 반환: { total, words, error } */
+async function stdictSearch(env, q, method, num = 10) {
   const target = new URL(STDICT_API);
   target.searchParams.set('key', env.STDICT_KEY);
   target.searchParams.set('q', q);
@@ -199,38 +192,77 @@ async function dict(env, url, ctx) {
   target.searchParams.set('req_type', 'xml');
   target.searchParams.set('advanced', 'y');
   target.searchParams.set('target', '1'); // 표제어
-  target.searchParams.set('method', 'exact'); // 정확히 일치
+  target.searchParams.set('method', method); // exact: 일치, start: ~로 시작
   target.searchParams.set('type1', 'word'); // 어휘만 (구·관용구·속담 제외)
   target.searchParams.set('pos', '1'); // 명사
-  target.searchParams.set('num', '10');
+  target.searchParams.set('num', String(num));
 
-  let exists = null;
-  let error = null;
   try {
     const res = await fetch(target.toString(), { headers: { 'User-Agent': 'word-chain-game' } });
     const text = await res.text();
     const code = text.match(/<error_code>\s*(\d+)\s*<\/error_code>/);
-    const total = text.match(/<total>\s*(\d+)\s*<\/total>/);
     if (code) {
       const msg = (text.match(/<message>([^<]*)<\/message>/) || [])[1] || '';
-      error = `${code[1]} ${msg}`.trim();
-    } else if (!res.ok) {
-      error = `HTTP ${res.status}`;
-    } else if (total) {
-      exists = Number(total[1]) > 0;
-    } else if (!text.trim()) {
-      exists = false; // XML 은 오류면 <error> 를 주므로 빈 응답은 결과 없음
-    } else {
-      error = '알 수 없는 응답';
+      return { total: null, words: [], error: `${code[1]} ${msg}`.trim() };
     }
+    if (!res.ok) return { total: null, words: [], error: `HTTP ${res.status}` };
+    if (!text.trim()) return { total: 0, words: [], error: null }; // 빈 응답 = 결과 없음
+    const total = text.match(/<total>\s*(\d+)\s*<\/total>/);
+    if (!total) return { total: null, words: [], error: '알 수 없는 응답' };
+    // 표제어의 붙임표(-)·띄어쓰기 표시(^) 등을 지운 순수 한글만
+    const words = [...text.matchAll(/<word>\s*(?:<!\[CDATA\[)?([^<\]]*)/g)]
+      .map((m) => m[1].replace(/[^가-힣]/g, ''))
+      .filter(Boolean);
+    return { total: Number(total[1]), words, error: null };
   } catch (e) {
-    error = String(e && e.message || e);
+    return { total: null, words: [], error: String(e && e.message || e) };
   }
-  if (error) console.error('stdict error', q, error);
+}
 
-  const out = json({ q, exists, error }, 200, exists === null ? 'no-store' : 'public, max-age=604800');
-  if (exists !== null) ctx.waitUntil(cache.put(cacheKey, out.clone()));
+async function cached(ctx, key, maxAge, compute) {
+  const cache = caches.default;
+  const cacheKey = new Request(`https://dict-cache.local/${key}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const body = await compute();
+  const ok = body.error == null;
+  const out = json(body, 200, ok ? `public, max-age=${maxAge}` : 'no-store');
+  if (ok) ctx.waitUntil(cache.put(cacheKey, out.clone()));
   return out;
+}
+
+/** /api/dict?q=단어 → 사전에 명사로 있는지 */
+async function dict(env, url, ctx) {
+  const q = (url.searchParams.get('q') || '').trim();
+  if (!/^[가-힣]{1,20}$/.test(q)) return json({ q, exists: false });
+  if (!env.STDICT_KEY) return json({ q, exists: null }); // 사전 미설정
+
+  // v2: 예전(잘못 저장된) 캐시 무시
+  return cached(ctx, `v2/${encodeURIComponent(q)}`, 604800, async () => {
+    const r = await stdictSearch(env, q, 'exact', 10);
+    if (r.error) console.error('stdict error', q, r.error);
+    return { q, exists: r.error ? null : r.total > 0, error: r.error };
+  });
+}
+
+/** /api/next?c=글자&min=2 → 그 글자로 시작하는 (min 글자 이상) 명사가 있는지 = 한방 단어 판정용 */
+async function nextWords(env, url, ctx) {
+  const c = (url.searchParams.get('c') || '').trim();
+  const min = Math.max(1, Math.min(10, Number(url.searchParams.get('min')) || 2));
+  if (!/^[가-힣]$/.test(c)) return json({ c, possible: false });
+  if (!env.STDICT_KEY) return json({ c, possible: null });
+
+  return cached(ctx, `next/v1/${encodeURIComponent(c)}/${min}`, 2592000, async () => {
+    const r = await stdictSearch(env, c, 'start', 100);
+    if (r.error) {
+      console.error('stdict next error', c, r.error);
+      return { c, possible: null, error: r.error };
+    }
+    const usable = r.words.filter((w) => w.length >= min && w[0] === c);
+    // 100개 안에 쓸 만한 단어가 없어도 전체 개수가 그보다 많으면 있다고 본다
+    const possible = usable.length > 0 || r.total > r.words.length;
+    return { c, possible, count: r.total, sample: usable.slice(0, 5), error: null };
+  });
 }
 
 /* ---------------- 유틸 ---------------- */

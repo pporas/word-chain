@@ -21,6 +21,7 @@
     prefix: '!',
     dueum: true,
     useDict: true,
+    banHanbang: true,
     announce: false,
     avatarStyle: 'human',
     volume: 0.5,
@@ -662,6 +663,28 @@
     return dictCache.get(word);
   }
 
+  /** 그 글자로 시작하는 단어가 사전에 있는지 (한방 단어 판정) */
+  const nextCache = new Map();
+  function nextLookup(ch) {
+    const key = `${ch}/${S.minWordLength}`;
+    if (!nextCache.has(key)) {
+      const pr = fetch(`/api/next?c=${encodeURIComponent(ch)}&min=${S.minWordLength}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((j) => ({ possible: j.possible ?? null, error: j.error || null }))
+        .catch((e) => ({ possible: null, error: String(e && e.message || e) }))
+        .then((r) => { if (r.possible === null) nextCache.delete(key); return r; });
+      nextCache.set(key, pr);
+    }
+    return nextCache.get(key);
+  }
+  function hanbangOn() { return S.banHanbang && dictOn() && dictAvailable; }
+  /** 입력이 오자마자 사전 조회를 미리 시작 */
+  function prefetch(word) {
+    if (!/^[가-힣]+$/.test(word)) return;
+    dictLookup(word);
+    if (hanbangOn()) startChars(word).forEach((c) => nextLookup(c));
+  }
+
   async function validate(word) {
     if (!/^[가-힣]+$/.test(word)) return { ok: false, reason: '한글 단어만 가능' };
     if (word.length < S.minWordLength) return { ok: false, reason: `${S.minWordLength}글자 이상` };
@@ -682,6 +705,22 @@
           toast(`📕 사전 확인 실패${r.error ? `: ${r.error}` : ''}`, 'bad');
         }
         return { ok: false, reason: '사전 확인 실패 · 다시 입력' };
+      }
+    }
+    if (hanbangOn()) {
+      // 끝 글자(두음법칙 포함)로 시작하는 단어가 하나도 없으면 한방 단어
+      const ends = startChars(word);
+      const results = await Promise.all(ends.map((c) => nextLookup(c)));
+      if (!results.some((r) => r.possible === true)) {
+        if (results.every((r) => r.possible === false)) {
+          return { ok: false, reason: `한방 단어 금지 ('${ends.join('/')}'로 잇는 말이 없어요)` };
+        }
+        // 확인에 실패한 경우는 막지 않고 넘어감
+        const err = results.find((r) => r.error);
+        if (Date.now() - lastDictErrorToast > 5000) {
+          lastDictErrorToast = Date.now();
+          toast(`📕 한방 단어 확인 실패${err ? `: ${err.error}` : ''} · 이번 단어는 통과`, 'info');
+        }
       }
     }
     return { ok: true };
@@ -974,7 +1013,7 @@
 
   function viewerAttempt(p, word) {
     const tid = G.turnId;
-    dictLookup(word); // 사전 조회 미리 시작
+    prefetch(word); // 사전 조회 미리 시작
     viewerQueue = viewerQueue.then(async () => {
       const stillMine = () => G.phase === 'playing' && G.turn === 'viewers' && G.turnId === tid && G.currentViewer === p.id;
       if (!stillMine()) {
@@ -1223,7 +1262,7 @@
   const form = $('settingsForm');
   const NUM_KEYS = ['streamerLives', 'viewerLives', 'viewerStartTime', 'viewerMinTime', 'viewerTimeDecrease',
     'streamerTimeMultiplier', 'maxSeats', 'minWordLength', 'volume', 'bubbleSeconds'];
-  const BOOL_KEYS = ['dueum', 'useDict', 'announce', 'showTestPanel', 'showWaitingPanel'];
+  const BOOL_KEYS = ['dueum', 'useDict', 'banHanbang', 'announce', 'showTestPanel', 'showWaitingPanel'];
   const STR_KEYS = ['firstTurn', 'prefix', 'avatarStyle'];
 
   function fillForm(src) {
