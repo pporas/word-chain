@@ -430,7 +430,6 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 /* 오답: > < 찡그림 + 도리도리 */
 .avatar.oops .eye { width: 9px; height: 2.5px; border-radius: 2px; animation: none; top: 29px; }
 .avatar.oops .eye::after { display: none; }
-.avatar.oops .eye.l { transform: rotate(25deg); } .avatar.oops .eye.r { transform: rotate(-25deg); }
 .avatar.oops .mouth { width: 8px; height: 4px; border: 2px solid var(--ink-face); border-bottom: 0; border-radius: 8px 8px 0 0; top: 38px; background: none; }
 .avatar.oops .mouth::before, .avatar.oops .mouth::after { display: none; }
 .avatar.oops { animation: shakeHead .45s ease; }
@@ -636,7 +635,7 @@ fieldset label.check { justify-content: flex-start; }
   font-family: 'Jua'; font-size: 12px; padding: 2px 10px; border-radius: 99px; white-space: nowrap; z-index: 3;
   background: #e9e1d4; color: var(--muted);
 }
-.seat.myturn .turn-badge { background: var(--blue); color: #fff; animation: pulse .6s infinite alternate; }
+.seat.myturn .turn-badge { background: var(--blue); color: #fff; }
 .seat.myturn .desk { box-shadow: 0 5px 0 #a87442, 0 0 0 4px var(--blue), 0 0 24px rgba(74, 163, 255, .6); }
 .seat.myturn .avatar { animation: bobSeat .7s ease-in-out infinite alternate; }
 .seat.myturn .order-num { background: var(--blue); color: #fff; }
@@ -673,13 +672,4 @@ fieldset label.check { justify-content: flex-start; }
 .ask-input:focus { border-color: var(--yellow); }
 .streamer-input.my-turn input { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255, 107, 139, .18); }
 
-/* 남자 캐릭터: 진한 눈썹, 옅은 볼터치 / 여자 캐릭터: 속눈썹 */
-.g-m .av-head::before {
-  content: ''; position: absolute; top: 20px; left: 13px; right: 13px; height: 3px; z-index: 3; border-radius: 2px;
-  background: linear-gradient(90deg, var(--ink-face) 0 11px, transparent 11px calc(100% - 11px), var(--ink-face) calc(100% - 11px));
-  opacity: .75;
-}
-.g-m .cheek { opacity: .28; }
-.g-f .eye.l { box-shadow: -2px -2px 0 -1px var(--ink-face); }
-.g-f .eye.r { box-shadow: 2px -2px 0 -1px var(--ink-face); }
 .avatar.mannequin .av-head::before { display: none; }

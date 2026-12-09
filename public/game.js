@@ -165,14 +165,15 @@
    * 캐릭터
    * ======================================================= */
   const SKINS = ['#ffe0c7']; // 피부색은 모두 같은 밝은 톤
-  const HAIRS = ['#3b2a20', '#5a3825', '#2b2b2b', '#8a5a3b', '#d9a25b', '#ff9fb5', '#7a9cff'];
+  const HAIRS = ['#3b2a20', '#5a3825', '#2b2b2b', '#6b4630']; // 자연스러운 머리색
   const SHIRTS = ['#ff7a59', '#4aa3ff', '#2ec49a', '#ffd257', '#b18cff', '#ff6b8b', '#5fd0e0', '#9ad154', '#ffa24a'];
   // 남성체 / 여성체 머리 모양과 소품
-  const HAIR_M = ['short', 'spiky', 'side', 'cap', 'buzz'];
-  const HAIR_F = ['long', 'bob', 'pigtail', 'ponytail', 'bun'];
-  const ACC_M = ['none', 'glasses', 'none', 'none'];
-  const ACC_F = ['none', 'ribbon', 'pin', 'none'];
-  const MOUTHS = ['smile', 'cat', 'smile', 'open'];
+  // 기본 캐릭터: 남자는 짧은 머리, 여자는 긴 머리로 고정. 표정은 기본 웃는 얼굴
+  const HAIR_M = ['short'];
+  const HAIR_F = ['long'];
+  const ACC_M = ['none'];
+  const ACC_F = ['none'];
+  const MOUTHS = ['smile'];
 
   function hash(str) {
     let h = 2166136261;
