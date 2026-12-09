@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <!-- 상단 바 -->
@@ -185,7 +185,7 @@
           <label>최소 글자 수 <input type="number" name="minWordLength" min="1" max="10"></label>
           <label>채팅 명령어 접두사 <input type="text" name="prefix" maxlength="2"></label>
           <label class="check"><input type="checkbox" name="dueum"> 두음법칙 허용 (력→역, 녀→여, 라→나)</label>
-          <label class="check"><input type="checkbox" name="useDict"> 표준국어대사전 명사 검사 <span class="muted small" id="dictState"></span></label>
+          <label class="check"><input type="checkbox" name="useDict"> 국어사전(표준국어대사전)에 있는 명사만 인정 <span class="muted small" id="dictState"></span></label>
           <label class="check"><input type="checkbox" name="announce"> 치지직 채팅으로 차례 안내 보내기</label>
         </fieldset>
 
@@ -233,6 +233,6 @@
   </div>
 
   <script src="vendor/socket.io-2.0.3.js"></script>
-  <script src="game.js?v=4"></script>
+  <script src="game.js?v=5"></script>
 </body>
 </html>

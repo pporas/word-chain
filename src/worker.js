@@ -5,7 +5,7 @@
 
 const CHZZK_API = 'https://openapi.chzzk.naver.com';
 const CHZZK_AUTH = 'https://chzzk.naver.com/account-interlock';
-const STDICT_API = 'https://stdict.korean.go.kr/api/search.do';
+const STDICT_API = 'https://kdict.korean.go.kr/standard/api/search.do'; // 표준국어대사전 (구 stdict.korean.go.kr)
 
 const COOKIE_ACCESS = 'wc_at';
 const COOKIE_REFRESH = 'wc_rt';
@@ -188,34 +188,47 @@ async function dict(env, url, ctx) {
   if (!env.STDICT_KEY) return json({ q, exists: null }); // 사전 미설정 → 검사 생략
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://dict-cache.local/${encodeURIComponent(q)}`);
+  const cacheKey = new Request(`https://dict-cache.local/v2/${encodeURIComponent(q)}`) // v2: 예전(잘못 저장된) 캐시 무시;
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
   const target = new URL(STDICT_API);
   target.searchParams.set('key', env.STDICT_KEY);
   target.searchParams.set('q', q);
-  target.searchParams.set('req_type', 'json');
+  // JSON 은 키 오류일 때도 빈 응답을 줘서 '없는 단어'와 구분이 안 되므로 XML 로 받는다
+  target.searchParams.set('req_type', 'xml');
   target.searchParams.set('advanced', 'y');
-  target.searchParams.set('method', 'exact');
+  target.searchParams.set('target', '1'); // 표제어
+  target.searchParams.set('method', 'exact'); // 정확히 일치
+  target.searchParams.set('type1', 'word'); // 어휘만 (구·관용구·속담 제외)
   target.searchParams.set('pos', '1'); // 명사
   target.searchParams.set('num', '10');
 
   let exists = null;
+  let error = null;
   try {
-    const res = await fetch(target.toString());
+    const res = await fetch(target.toString(), { headers: { 'User-Agent': 'word-chain-game' } });
     const text = await res.text();
-    if (!res.ok) exists = null;
-    else if (!text.trim()) exists = false; // 결과 없으면 빈 응답
-    else {
-      const data = JSON.parse(text);
-      exists = Number(data?.channel?.total || 0) > 0;
+    const code = text.match(/<error_code>\s*(\d+)\s*<\/error_code>/);
+    const total = text.match(/<total>\s*(\d+)\s*<\/total>/);
+    if (code) {
+      const msg = (text.match(/<message>([^<]*)<\/message>/) || [])[1] || '';
+      error = `${code[1]} ${msg}`.trim();
+    } else if (!res.ok) {
+      error = `HTTP ${res.status}`;
+    } else if (total) {
+      exists = Number(total[1]) > 0;
+    } else if (!text.trim()) {
+      exists = false; // XML 은 오류면 <error> 를 주므로 빈 응답은 결과 없음
+    } else {
+      error = '알 수 없는 응답';
     }
-  } catch {
-    exists = null;
+  } catch (e) {
+    error = String(e && e.message || e);
   }
+  if (error) console.error('stdict error', q, error);
 
-  const out = json({ q, exists }, 200, exists === null ? 'no-store' : 'public, max-age=604800');
+  const out = json({ q, exists, error }, 200, exists === null ? 'no-store' : 'public, max-age=604800');
   if (exists !== null) ctx.waitUntil(cache.put(cacheKey, out.clone()));
   return out;
 }

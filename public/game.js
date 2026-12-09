@@ -116,6 +116,7 @@
     currentViewer: null, // 지금 차례인 시청자 id
     lastViewerSeq: -1, // 마지막으로 차례를 받은 시청자의 착석 순번
     waitingForViewer: false, // 앉은 시청자가 없어 멈춘 상태
+    dictSkip: false, // 사전 키가 없어 이번 게임은 사전 검사 없이 진행
     stats: { streamerWords: 0, viewerWords: 0, longest: '' },
   };
 
@@ -614,14 +615,24 @@
   /* =========================================================
    * 사전
    * ======================================================= */
-  const dictCache = new Map();
+  const dictCache = new Map(); // 단어 → Promise<{exists, error}>
+  let lastDictErrorToast = 0;
+  /** 이번 게임에서 사전 검사를 하는지 */
+  function dictOn() { return S.useDict && !G.dictSkip; }
+
+  function fetchDict(word) {
+    return fetch(`/api/dict?q=${encodeURIComponent(word)}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => ({ exists: j.exists ?? null, error: j.error || null }))
+      .catch((e) => ({ exists: null, error: String(e && e.message || e) }));
+  }
   function dictLookup(word) {
-    if (!dictAvailable || !S.useDict) return Promise.resolve(null);
+    if (!dictOn() || !dictAvailable) return Promise.resolve({ exists: null, error: null });
     if (!dictCache.has(word)) {
-      const pr = fetch(`/api/dict?q=${encodeURIComponent(word)}`)
-        .then((r) => r.json())
-        .then((j) => j.exists)
-        .catch(() => null);
+      const pr = fetchDict(word).then((r) => {
+        if (r.exists === null) dictCache.delete(word); // 실패한 결과는 저장하지 않음
+        return r;
+      });
       dictCache.set(word, pr);
     }
     return dictCache.get(word);
@@ -636,8 +647,19 @@
       if (!allowed.includes(word[0])) return { ok: false, reason: `'${allowed.join('/')}'(으)로 시작해야 해요` };
     }
     if (G.used.has(word)) return { ok: false, reason: '이미 나온 단어' };
-    const exists = await dictLookup(word);
-    if (exists === false) return { ok: false, reason: '사전에 없는 단어' };
+    if (dictOn()) {
+      if (!dictAvailable) return { ok: false, reason: '사전 연결 안 됨' };
+      let r = await dictLookup(word);
+      if (r.exists === null) r = await dictLookup(word); // 한 번 더 시도
+      if (r.exists === false) return { ok: false, reason: '국어사전에 없는 단어' };
+      if (r.exists === null) {
+        if (Date.now() - lastDictErrorToast > 5000) {
+          lastDictErrorToast = Date.now();
+          toast(`📕 사전 확인 실패${r.error ? `: ${r.error}` : ''}`, 'bad');
+        }
+        return { ok: false, reason: '사전 확인 실패 · 다시 입력' };
+      }
+    }
     return { ok: true };
   }
 
@@ -680,7 +702,18 @@
       });
       return;
     }
+    let skipDict = false;
+    if (S.useDict && !dictAvailable) {
+      skipDict = await ask({
+        title: '국어사전 검사를 할 수 없어요',
+        message: 'Cloudflare 에 표준국어대사전 키(STDICT_KEY)가 없거나 서버에 연결되지 않았어요. 사전 검사 없이 시작할까요?',
+        okText: '사전 없이 시작',
+        cancelText: '취소',
+      });
+      if (!skipDict) return;
+    }
     resetRound();
+    G.dictSkip = skipDict;
     G.phase = 'countdown';
     renderBoard();
     renderTurn();
@@ -1028,6 +1061,18 @@
     return raw || {};
   };
 
+  /** 사전 키가 실제로 동작하는지 '사과'로 확인 */
+  async function checkDictKey(loginOk) {
+    const r = await fetchDict('사과');
+    const head = loginOk ? '치지직 키 ✅' : '치지직 키 없음';
+    if (r.exists === true) {
+      $('serverStatus').textContent = `${head} · 사전 키 ✅`;
+    } else {
+      $('serverStatus').textContent = `${head} · 사전 키 오류: ${r.error || '검색 결과 이상'}`;
+      toast(`📕 국어사전 연결 오류: ${r.error || '검색 결과 이상'}`, 'bad');
+    }
+  }
+
   async function initAuth() {
     try {
       const res = await fetch('/api/config', { cache: 'no-store' });
@@ -1036,9 +1081,9 @@
       serverOk = true;
       dictAvailable = !!cfg.dict;
       $('redirectShow').textContent = cfg.redirectUri || '-';
-      $('serverStatus').textContent = cfg.login
-        ? `치지직 키 ✅ · 사전 키 ${cfg.dict ? '✅' : '없음 (검사 생략)'}`
-        : `치지직 키 없음: ${(cfg.missing || []).join(', ')}`;
+      $('serverStatus').textContent = `${cfg.login ? '치지직 키 ✅' : `치지직 키 없음: ${(cfg.missing || []).join(', ')}`}` +
+        ` · 사전 키 ${cfg.dict ? '확인 중…' : '없음 (STDICT_KEY)'}`;
+      if (cfg.dict) checkDictKey(cfg.login);
       if (!cfg.login) {
         $('loginBtn').classList.add('hidden');
         $('channelName').textContent = '서버 키 미설정 (테스트 모드)';
@@ -1051,7 +1096,7 @@
       $('channelName').textContent = '오프라인 (테스트 모드)';
       return;
     } finally {
-      $('dictState').textContent = dictAvailable ? '(사용 가능)' : '(서버에 STDICT_KEY 없음 → 검사 생략)';
+      $('dictState').textContent = dictAvailable ? '' : '(STDICT_KEY 없음)';
     }
 
     const r = await fetch('/api/me', { cache: 'no-store' }).catch(() => null);

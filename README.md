@@ -16,7 +16,7 @@ Cloudflare Workers(정적 파일 + 로그인 서버)에 올려서 사용합니�
 | 스트리머 시간 | 시청자 시간 × 2 | |
 | 목숨 | 스트리머 3 / 시청자 3 | 시간 초과 시 목숨 -1. 실패한 쪽이 새 제시어로 다시 시작합니다. |
 | 두음법칙 | 켜짐 | 력→역, 녀→여, 라→나 |
-| 사전 검사 | 켜짐 (키가 있을 때만) | 표준국어대사전 명사인지 확인합니다. |
+| 국어사전 검사 | 켜짐 | 표준국어대사전에 **명사로 등재된 단어만** 인정합니다. 사전 확인이 실패하면 그 단어는 인정하지 않고 다시 입력받습니다. 키가 없으면 게임 시작 때 '사전 없이 시작'할지 묻습니다. |
 
 스트리머는 화면의 입력창에 단어를 치거나, 방송 채팅에 `!단어`를 쳐도 됩니다.
 모든 값은 **치지직 로그인 아래의 ⚙ 설정** 버튼에서 바꿀 수 있고, 브라우저에 저장됩니다.
@@ -34,9 +34,10 @@ Cloudflare Workers(정적 파일 + 로그인 서버)에 올려서 사용합니�
    - 로컬 테스트용: `http://localhost:8787/auth/callback`
 4. Client ID와 Client Secret을 복사해 둡니다.
 
-### 2. (선택) 표준국어대사전 API 키
-<https://stdict.korean.go.kr/openapi/openApiInfo.do> 에서 키를 받으면 사전에 없는 단어를 걸러냅니다.
-키가 없으면 한글이고 규칙에 맞으면 통과시킵니다.
+### 2. 표준국어대사전 API 키 (사전에 없는 단어를 막으려면 필요)
+1. <https://kdict.korean.go.kr/standard/openapi/openApiInfo.do> 에서 오픈 API 키(32자리)를 신청합니다. 예전 주소 stdict.korean.go.kr 은 여기로 옮겨졌습니다.
+2. Cloudflare Worker의 **Settings → Variables and Secrets**에 `STDICT_KEY`를 Secret으로 넣습니다.
+3. 게임 화면 ⚙ 설정 맨 아래 **서버 상태**에 `사전 키 ✅`가 나오면 정상입니다. 키가 틀리면 `사전 키 오류: 020 Unregistered key`처럼 이유가 나옵니다.
 
 ### 3. 배포
 ```bash
@@ -44,7 +45,7 @@ npm install
 npx wrangler login                          # Cloudflare 계정 연결 (처음 한 번)
 npx wrangler secret put CHZZK_CLIENT_ID
 npx wrangler secret put CHZZK_CLIENT_SECRET
-npx wrangler secret put STDICT_KEY          # 선택
+npx wrangler secret put STDICT_KEY          # 국어사전 검사용
 npm run deploy
 ```
 배포가 끝나면 `https://word-chain.<내 계정>.workers.dev` 가 출력됩니다.
