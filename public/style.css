@@ -70,7 +70,7 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 .btn-start { background: var(--mint); color: #fff; box-shadow: 0 4px 0 #1f9876; font-size: 18px; padding: 12px 22px; }
 .btn-chzzk { background: var(--chzzk); color: #062b17; box-shadow: 0 4px 0 #00a24c; }
 .btn-ghost { background: #fff; border: 2px solid var(--line); box-shadow: 0 3px 0 var(--line); }
-.btn-settings { background: var(--yellow); box-shadow: 0 4px 0 #e0ad25; width: 100%; }
+.btn-settings { background: var(--yellow); box-shadow: 0 4px 0 #e0ad25; }
 .small-btn { font-size: 14px; padding: 7px 12px; margin-top: 8px; width: 100%; }
 .icon-btn { border: 0; background: #f6eedf; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 16px; }
 
@@ -112,9 +112,9 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 @keyframes heartPop { 0% { transform: scale(1.8); } 100% { transform: scale(1); } }
 .vs { font-size: 22px; color: var(--coral); }
 
-.account { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 260px; }
+.account { display: flex; align-items: center; }
 .login-box { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.channel-name { font-size: 14px; color: var(--muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-name { font-size: 14px; color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn-dot { width: 10px; height: 10px; border-radius: 50%; background: #d6cbb9; flex: none; }
 .conn-dot.on { background: var(--chzzk); box-shadow: 0 0 0 4px rgba(0, 213, 100, .2); }
 .conn-dot.wait { background: var(--yellow); animation: blink 1s infinite; }
