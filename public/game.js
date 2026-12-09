@@ -16,6 +16,7 @@
     viewerTimeDecrease: 0.5,
     streamerTimeMultiplier: 2,
     maxSeats: 8,
+    mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 7개)
     firstTurn: 'streamer',
     minWordLength: 2,
     prefix: '!',
@@ -165,8 +166,11 @@
   const SKINS = ['#ffe0c7', '#f9d3b0', '#f1c29a', '#e7b48a', '#fde7d6'];
   const HAIRS = ['#3b2a20', '#5a3825', '#2b2b2b', '#8a5a3b', '#d9a25b', '#ff9fb5', '#7a9cff'];
   const SHIRTS = ['#ff7a59', '#4aa3ff', '#2ec49a', '#ffd257', '#b18cff', '#ff6b8b', '#5fd0e0', '#9ad154', '#ffa24a'];
-  const HAIR_STYLES = ['short', 'bob', 'long', 'pigtail', 'bun', 'short'];
-  const ACCESSORIES = ['none', 'cat', 'bear', 'bunny', 'ribbon', 'sprout', 'none', 'star'];
+  // 남성체 / 여성체 머리 모양과 소품
+  const HAIR_M = ['short', 'spiky', 'side', 'cap', 'buzz'];
+  const HAIR_F = ['long', 'bob', 'pigtail', 'ponytail', 'bun'];
+  const ACC_M = ['none', 'glasses', 'none', 'none'];
+  const ACC_F = ['none', 'ribbon', 'pin', 'none'];
   const MOUTHS = ['smile', 'cat', 'smile', 'open'];
 
   function hash(str) {
@@ -177,12 +181,16 @@
   function lookFor(id) {
     const h = hash(String(id));
     const h2 = hash(`${id}#2`);
+    const gender = (h2 >>> 12) & 1 ? 'f' : 'm';
+    const styles = gender === 'f' ? HAIR_F : HAIR_M;
+    const accs = gender === 'f' ? ACC_F : ACC_M;
     return {
+      gender,
       skin: SKINS[h % SKINS.length],
       hair: HAIRS[(h >>> 3) % HAIRS.length],
       shirt: SHIRTS[(h >>> 7) % SHIRTS.length],
-      style: HAIR_STYLES[(h >>> 11) % HAIR_STYLES.length],
-      acc: ACCESSORIES[h2 % ACCESSORIES.length],
+      style: styles[(h >>> 11) % styles.length],
+      acc: accs[h2 % accs.length],
       mouth: MOUTHS[(h2 >>> 4) % MOUTHS.length],
       blink: ((h2 >>> 8) % 40) / 10, // 깜빡이는 타이밍을 사람마다 다르게
       mannequin: ((h >>> 15) & 1) === 1,
@@ -193,21 +201,22 @@
     const isMannequin = S.avatarStyle === 'mannequin' || (S.avatarStyle === 'mix' && look.mannequin);
     const style = isMannequin ? 'none' : look.style;
     const acc = isMannequin ? 'none' : (look.acc || 'none');
-    a.className = `avatar hair-${style} acc-${acc} mouth-${look.mouth || 'smile'} ${isMannequin ? 'mannequin' : ''} ${extraClass}`;
+    a.className = `avatar g-${look.gender || 'f'} hair-${style} acc-${acc} mouth-${look.mouth || 'smile'} ${isMannequin ? 'mannequin' : ''} ${extraClass}`;
     a.style.setProperty('--skin', isMannequin ? '#f1dcc0' : look.skin);
     a.style.setProperty('--hair', look.hair);
     a.style.setProperty('--shirt', look.shirt);
     a.style.setProperty('--blink-delay', `${look.blink || 0}s`);
     a.innerHTML = `
       <div class="av-back"></div>
-      <div class="av-acc"><i></i><i></i></div>
       <div class="av-body"><span class="collar"></span></div>
       <div class="av-head">
         <div class="av-hair"></div>
         <span class="eye l"></span><span class="eye r"></span>
         <span class="cheek l"></span><span class="cheek r"></span>
         <span class="mouth"></span>
-      </div>`;
+        <span class="glasses"><i></i><i></i></span>
+      </div>
+      <div class="av-acc"><i></i><i></i></div>`;
     return a;
   }
   /** 잠깐 표정 바꾸기: happy(^^) / oops(><) */
@@ -224,6 +233,28 @@
    * 플레이어 · 좌석 · 대기열
    * ======================================================= */
   let joinCounter = 0; // 착석 순번
+  const MAX_SEATS = 10;
+  const UNLIMITED_SEATS = 7;
+  function isUnlimited() { return S.mode === 'unlimited'; }
+  function seatCount() { return isUnlimited() ? UNLIMITED_SEATS : Math.min(MAX_SEATS, S.maxSeats); }
+
+  /** 언리밋 모드: 채팅한 사람을 의자에 앉힘 (꽉 차면 가장 오래 조용했던 사람과 교대) */
+  function showInSeat(p) {
+    p.lastActive = Date.now();
+    if (p.seat != null) return;
+    let free = seats.indexOf(null);
+    if (free < 0) {
+      let oldest = null;
+      seats.forEach((id) => {
+        const q = players.get(id);
+        if (q && (!oldest || (q.lastActive || 0) < (oldest.lastActive || 0))) oldest = q;
+      });
+      free = oldest.seat;
+      leaveSeat(oldest);
+    }
+    sitDown(p, free);
+    renderSeats();
+  }
 
   function seatedCount() { return seats.filter(Boolean).length; }
   /** 착석한 순서대로 정렬된 시청자 목록 */
@@ -313,6 +344,7 @@
 
   /** 빈자리를 대기열 앞사람부터 채움 (except: 방금 대기열로 간 사람은 제외) */
   function fillSeatsFromWaiting(except) {
+    if (isUnlimited()) return;
     let free;
     let i = 0;
     while (i < waiting.length && (free = seats.indexOf(null)) >= 0) {
@@ -344,7 +376,7 @@
       seats.slice(n).filter(Boolean).forEach((id) => removed.push(id));
       seats = seats.slice(0, n);
       removed.forEach((id) => { const p = players.get(id); if (p) { p.seat = null; p.el = null; } });
-      waiting.unshift(...removed);
+      if (!isUnlimited()) waiting.unshift(...removed);
     } else {
       while (seats.length < n) seats.push(null);
     }
@@ -365,19 +397,22 @@
 
   function renderSeats() {
     seatsEl.innerHTML = '';
-    seats.forEach((id, i) => {
+    seatsEl.classList.toggle('unlimited', isUnlimited());
+    const n = seats.length;
+    const cols = n <= 5 ? n : Math.ceil(n / 2); // 최대 두 줄
+    seatsEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 150px))`;
+    seats.forEach((id) => {
       const seat = document.createElement('div');
       seat.className = 'seat';
-      seat.style.animationDelay = `${Math.min(i, 12) * 20}ms`;
       if (!id) {
         seat.classList.add('empty');
-        seat.innerHTML = `<div class="chair"></div><div class="desk"><span class="nametag">${S.prefix}참여</span></div>`;
+        seat.innerHTML = `<div class="chair"></div><div class="desk"><span class="nametag">${isUnlimited() ? '빈 자리' : `${S.prefix}참여`}</span></div>`;
         seatsEl.appendChild(seat);
         return;
       }
       const p = players.get(id);
       seat.dataset.id = id;
-      if (p.justJoined) { seat.classList.add('joined'); p.justJoined = false; }
+      p.justJoined = false;
 
       const bubble = document.createElement('div');
       bubble.className = 'bubble';
@@ -425,11 +460,32 @@
     });
     updateTurnMarks();
     updateStats();
+    fitSeats();
   }
+
+  /** 스크롤 대신 교실 바닥에 맞게 책상을 줄여서 위로 붙임 */
+  function fitSeats() {
+    const floor = seatsEl.parentElement;
+    seatsEl.style.transform = '';
+    const avail = floor.clientHeight - 16;
+    const need = seatsEl.scrollHeight;
+    const scale = need > avail && avail > 0 ? Math.max(0.5, avail / need) : 1;
+    seatsEl.style.transform = scale < 1 ? `scale(${scale.toFixed(3)})` : '';
+  }
+  window.addEventListener('resize', () => fitSeats());
 
   /** 순번 · 현재 차례 · 다음 차례 표시 */
   function updateTurnMarks() {
     const list = seatedPlayers();
+    if (isUnlimited()) { // 누구나 참여: 순서 표시 없음
+      list.forEach((p) => {
+        if (!p.el || !p.el.isConnected) return;
+        p.el.classList.remove('myturn', 'nextturn');
+        p.el.querySelector('.turn-badge').classList.add('hidden');
+        p.el.querySelector('.seat-score').textContent = p.score ? `★${p.score}` : '';
+      });
+      return;
+    }
     const inGame = G.phase === 'playing' || G.phase === 'paused';
     const current = inGame && G.turn === 'viewers' ? G.currentViewer : null;
     const upcoming = inGame ? pickNextViewer(G.turn === 'viewers' ? G.lastViewerSeq : G.lastViewerSeq) : list[0];
@@ -466,7 +522,7 @@
   }
 
   function updateStats() {
-    $('seatStat').textContent = `${seatedCount()}/${S.maxSeats}`;
+    $('seatStat').textContent = `${seatedCount()}/${seatCount()}`;
     $('waitStat').textContent = waiting.length;
     const vt = G.phase === 'idle' || G.phase === 'ended' ? viewerTime(1) : viewerTime(Math.max(1, G.viewerTurnIdx));
     $('viewerTimeStat').textContent = `${fmt(vt)}초`;
@@ -507,7 +563,7 @@
   const teacher = { el: $('teacher'), bubble: null };
   function teacherSay(text, cls = '', sub = '') { setBubble(teacher, text, cls, sub); }
   teacher.el.querySelector('#streamerAvatar').replaceWith(
-    Object.assign(buildAvatar({ skin: '#ffe0c7', hair: '#3b2a20', shirt: '#ff6b8b', style: 'long', acc: 'star', mouth: 'smile', blink: 1, mannequin: false }), { id: 'streamerAvatar' }),
+    Object.assign(buildAvatar({ gender: 'f', skin: '#ffe0c7', hair: '#3b2a20', shirt: '#ff6b8b', style: 'long', acc: 'pin', mouth: 'smile', blink: 1, mannequin: false }), { id: 'streamerAvatar' }),
   );
 
   /* 칠판 */
@@ -553,20 +609,21 @@
     else if (G.turn === 'streamer') { pill.textContent = '🎤 스트리머 차례'; pill.classList.add('streamer'); }
     else if (G.turn === 'viewers') {
       const cur = players.get(G.currentViewer);
-      pill.textContent = `🙋 ${cur ? cur.nick : '시청자'} 차례`;
+      pill.textContent = isUnlimited() ? '🙋 시청자 차례 (누구나!)' : `🙋 ${cur ? cur.nick : '시청자'} 차례`;
       pill.classList.add('viewers');
     }
     else pill.textContent = G.phase === 'ended' ? '게임 종료' : (G.phase === 'playing' ? '...' : '대기 중');
 
     teacher.el.classList.toggle('active', streamerTurn);
-    $('streamerWord').disabled = !streamerTurn;
-    $('streamerSubmit').disabled = !streamerTurn;
-    if (streamerTurn) $('streamerWord').focus();
+    // 입력칸은 항상 쓸 수 있게 두고, 제출은 스트리머 차례에만 받음
+    $('streamerForm').classList.toggle('my-turn', streamerTurn);
+    if (streamerTurn && document.activeElement !== $('streamerWord') && $('settingsOverlay').classList.contains('hidden')
+      && $('askOverlay').classList.contains('hidden')) $('streamerWord').focus();
 
     $('startBtn').textContent = G.phase === 'idle' || G.phase === 'ended' ? '▶ 게임 시작' : '■ 그만하기';
     $('pauseBtn').disabled = !(G.phase === 'playing' || G.phase === 'paused');
     $('pauseBtn').textContent = G.phase === 'paused' ? '▶ 계속하기' : '⏸ 일시정지';
-    $('skipBtn').disabled = G.phase !== 'playing';
+    $('skipBtn').disabled = false; // 새 제시어는 언제든지
   }
 
   /* 단어장 */
@@ -591,8 +648,12 @@
 
   /* 확인 창 (alert/confirm 대신) */
   let askResolve = null;
-  function ask({ title, message = '', okText = '확인', cancelText = '취소', danger = false }) {
+  function ask({ title, message = '', okText = '확인', cancelText = '취소', danger = false, input = null }) {
     if (askResolve) askResolve(false);
+    const field = $('askInput');
+    field.classList.toggle('hidden', !input);
+    if (input) { field.value = input.value || ''; field.placeholder = input.placeholder || ''; }
+    askWithInput = !!input;
     $('askTitle').textContent = title;
     $('askMessage').textContent = message;
     const ok = $('askOk');
@@ -602,14 +663,16 @@
     cancel.textContent = cancelText || '';
     cancel.classList.toggle('hidden', !cancelText);
     $('askOverlay').classList.remove('hidden');
-    setTimeout(() => ok.focus(), 30);
+    setTimeout(() => (input ? field : ok).focus(), 30);
     return new Promise((resolve) => { askResolve = resolve; });
   }
+  let askWithInput = false;
   function closeAsk(result) {
     $('askOverlay').classList.add('hidden');
     const r = askResolve;
     askResolve = null;
-    if (r) r(result);
+    // 입력칸이 있으면 확인 → 입력한 글자, 취소 → null
+    if (r) r(askWithInput ? (result ? $('askInput').value : null) : result);
   }
 
   /* 알림 */
@@ -746,9 +809,9 @@
     $('historyCount').textContent = '';
   }
 
-  function putStarter() {
+  function putStarter(custom) {
     const pool = STARTERS.filter((w) => !G.used.has(w));
-    const word = (pool.length ? pool : STARTERS)[Math.floor(Math.random() * (pool.length || STARTERS.length))];
+    const word = custom || (pool.length ? pool : STARTERS)[Math.floor(Math.random() * (pool.length || STARTERS.length))];
     G.chain.push({ word, role: 'system', nick: '제시어' });
     G.used.add(word);
     addHistory(word, 'system', '제시어');
@@ -756,7 +819,7 @@
   }
 
   async function startGame() {
-    if (seatedCount() === 0) {
+    if (!isUnlimited() && seatedCount() === 0) {
       await ask({
         title: '아직 착석한 시청자가 없어요',
         message: `채팅에 ${S.prefix}참여 를 입력한 시청자가 자리에 앉아야 시작할 수 있어요.`,
@@ -795,7 +858,8 @@
     if (G.phase !== 'countdown') return;
     sfx.start();
     G.phase = 'playing';
-    putStarter();
+    putStarter(G.customStarter);
+    G.customStarter = null;
     startTurn(S.firstTurn);
   }
 
@@ -814,7 +878,10 @@
 
   function startTurn(side) {
     let viewer = null;
-    if (side === 'viewers') {
+    if (side === 'viewers' && isUnlimited()) {
+      G.currentViewer = null;
+      G.viewerTurnIdx++;
+    } else if (side === 'viewers') {
       viewer = pickNextViewer();
       if (!viewer) { // 앉은 시청자가 없으면 누군가 !참여 할 때까지 멈춤
         G.turn = null;
@@ -848,7 +915,7 @@
     const last = G.chain[G.chain.length - 1];
     if (side === 'viewers') {
       const ch = last ? startChars(last.word).join('/') : '아무 글자';
-      announce(`[끝말잇기] ${viewer.nick}님 차례! '${ch}'(으)로 시작하는 단어를 ${S.prefix}단어 로 입력 (${fmt(sec)}초)`);
+      announce(`[끝말잇기] ${viewer ? `${viewer.nick}님` : '시청자'} 차례! '${ch}'(으)로 시작하는 단어를 ${S.prefix}단어 로 입력 (${fmt(sec)}초)`);
     }
   }
 
@@ -883,7 +950,7 @@
       teacherSay('으앗…', 'bad');
       addHistory('시간 초과', 'system', '스트리머', 'fail');
     } else {
-      const vp = players.get(G.currentViewer);
+      const vp = isUnlimited() ? null : players.get(G.currentViewer);
       const who = vp ? vp.nick : '시청자';
       G.viewerLives--;
       toast(`⏰ ${who} 님 시간 초과! 시청자 목숨 -1 (남은 목숨 ${G.viewerLives})`, 'bad');
@@ -970,16 +1037,72 @@
     renderTurn();
   }
 
-  function skipWord() {
-    if (G.phase !== 'playing' || !G.turn) return;
+  /** 새 제시어: 게임 전·중 언제든지. 직접 입력하거나 비우면 랜덤 */
+  async function skipWord() {
+    const running = G.phase === 'playing' || G.phase === 'paused';
+    const wasPlaying = G.phase === 'playing';
+    if (wasPlaying) togglePause(); // 고르는 동안 시간 멈춤
+    const value = await ask({
+      title: '새 제시어',
+      message: running ? '지금 차례를 새 제시어로 다시 시작해요. 비워두면 랜덤으로 골라요.' : '다음 게임을 이 단어로 시작해요. 비워두면 랜덤으로 골라요.',
+      okText: '바꾸기',
+      cancelText: '취소',
+      input: { placeholder: '예: 사과 (비우면 랜덤)' },
+    });
+    const resume = () => { if (wasPlaying && G.phase === 'paused' && !G.waitingForViewer) togglePause(); };
+    if (value === null) { resume(); return; }
+    const word = value.trim().replace(/^!/, '');
+    if (word && !/^[가-힣]{2,20}$/.test(word)) {
+      toast('제시어는 한글 2글자 이상이어야 해요', 'bad');
+      resume();
+      return;
+    }
+    if (!running) { // 게임 전·카운트다운
+      G.customStarter = word || null;
+      toast(word ? `📌 다음 게임 제시어: ${word}` : '📌 다음 게임 제시어: 랜덤', 'info');
+      return;
+    }
+    toast(`↻ 새 제시어${word ? `: ${word}` : '!'}`, 'info');
     const side = G.turn;
-    G.turn = null;
     G.turnId++;
-    toast('↻ 새 제시어!', 'info');
-    putStarter();
-    G.totalTurns--;
-    if (side === 'viewers') G.viewerTurnIdx--;
-    startTurn(side);
+    putStarter(word || null);
+    if (side) { // 같은 쪽 차례를 처음부터 다시
+      G.turn = null;
+      G.totalTurns--;
+      if (side === 'viewers') {
+        G.viewerTurnIdx--;
+        if (!isUnlimited() && G.currentViewer) { // 같은 시청자에게 다시
+          const cur = players.get(G.currentViewer);
+          if (cur) G.lastViewerSeq = cur.joinSeq - 0.5;
+        }
+      }
+      const keepPaused = G.phase === 'paused' && !wasPlaying;
+      G.phase = 'playing';
+      startTurn(side);
+      if (keepPaused) { G.phase = 'paused'; G.pausedRemaining = G.duration; renderTurn(); }
+    } else {
+      resume();
+    }
+  }
+
+  /** 단어장(입력 기록) 초기화: 이미 나온 단어도 다시 쓸 수 있게 됨 */
+  async function resetHistory() {
+    const ok = await ask({
+      title: '입력 기록 초기화',
+      message: '단어장을 비우고, 이미 나온 단어도 다시 쓸 수 있게 해요.',
+      okText: '초기화',
+      danger: true,
+    });
+    if (!ok) return;
+    $('history').innerHTML = '';
+    G.used = new Set();
+    const last = G.chain[G.chain.length - 1];
+    if (last && G.phase !== 'idle' && G.phase !== 'ended') {
+      G.used.add(last.word);
+      addHistory(last.word, last.role === 'system' ? 'system' : last.role, last.nick);
+    }
+    $('historyCount').textContent = G.used.size ? `${G.used.size}개` : '';
+    toast('🧹 입력 기록을 비웠어요', 'info');
   }
 
   /* 타이머 */
@@ -1015,14 +1138,16 @@
     const tid = G.turnId;
     prefetch(word); // 사전 조회 미리 시작
     viewerQueue = viewerQueue.then(async () => {
-      const stillMine = () => G.phase === 'playing' && G.turn === 'viewers' && G.turnId === tid && G.currentViewer === p.id;
+      const stillMine = () => G.phase === 'playing' && G.turn === 'viewers' && G.turnId === tid
+        && (isUnlimited() || G.currentViewer === p.id);
+      const late = isUnlimited() ? '한 발 늦었어요' : '차례가 지났어요';
       if (!stillMine()) {
-        setBubble(p, word, 'ignored', '차례가 지났어요');
+        setBubble(p, word, 'ignored', late);
         return;
       }
       const r = await validate(word);
       if (!stillMine()) {
-        setBubble(p, word, 'ignored', '차례가 지났어요');
+        setBubble(p, word, 'ignored', late);
         return;
       }
       if (!r.ok) {
@@ -1069,14 +1194,32 @@
   /** 채팅 한 줄 처리. msg = {id, nick, content, isStreamer} */
   function onChat(msg) {
     const content = String(msg.content || '').trim();
+
+    // 스트리머: 자기 차례에는 ! 없이 단어만 쳐도 인식
+    if (msg.isStreamer) {
+      const raw = content.startsWith(S.prefix) ? content.slice(S.prefix.length).trim() : content;
+      const w = raw.split(/\s+/)[0];
+      if (G.phase === 'playing' && G.turn === 'streamer' && /^[가-힣]+$/.test(w)) streamerAttempt(w);
+      else if (content.startsWith(S.prefix) && raw) teacherSay(raw);
+      return;
+    }
+
     if (!S.prefix || !content.startsWith(S.prefix)) return; // 접두사로 시작해야 인식
     const body = content.slice(S.prefix.length).trim();
     if (!body) return;
     const word = body.split(/\s+/)[0];
 
-    if (msg.isStreamer) {
-      if (G.phase === 'playing' && G.turn === 'streamer') streamerAttempt(word);
-      else teacherSay(body);
+    if (isUnlimited()) { // 누구나 참여: 먼저 맞힌 사람이 정답
+      if (body === '퇴장' || body === '나가기') { removePlayer(msg.id); return; }
+      const p = getPlayer(msg.id, msg.nick);
+      showInSeat(p);
+      if (['참여', '참가', '입장', '대기'].includes(body)) { setBubble(p, '참여!', 'ok'); return; }
+      if (G.phase === 'playing' && G.turn === 'viewers') {
+        setBubble(p, word);
+        viewerAttempt(p, word);
+      } else {
+        setBubble(p, body);
+      }
       return;
     }
 
@@ -1171,6 +1314,8 @@
     me = j.content || j;
     $('channelName').textContent = me.channelName || '스트리머';
     $('streamerName').textContent = me.channelName || '스트리머';
+    const look = { ...lookFor(me.channelId || me.channelName), shirt: '#ff6b8b' };
+    $('streamerAvatar').replaceWith(Object.assign(buildAvatar(look), { id: 'streamerAvatar' }));
     $('loginBtn').classList.add('hidden');
     $('logoutBtn').classList.remove('hidden');
     connectChat();
@@ -1263,7 +1408,7 @@
   const NUM_KEYS = ['streamerLives', 'viewerLives', 'viewerStartTime', 'viewerMinTime', 'viewerTimeDecrease',
     'streamerTimeMultiplier', 'maxSeats', 'minWordLength', 'volume', 'bubbleSeconds'];
   const BOOL_KEYS = ['dueum', 'useDict', 'banHanbang', 'announce', 'showTestPanel', 'showWaitingPanel'];
-  const STR_KEYS = ['firstTurn', 'prefix', 'avatarStyle'];
+  const STR_KEYS = ['mode', 'firstTurn', 'prefix', 'avatarStyle'];
 
   function fillForm(src) {
     NUM_KEYS.forEach((k) => { if (form.elements[k]) form.elements[k].value = src[k]; });
@@ -1289,6 +1434,7 @@
     return out;
   }
   function syncFormState() {
+    form.elements.maxSeats.disabled = form.elements.mode.value === 'unlimited';
     const t = readForm();
     const steps = t.viewerTimeDecrease > 0 ? Math.ceil((t.viewerStartTime - t.viewerMinTime) / t.viewerTimeDecrease) + 1 : null;
     $('timePreview').textContent =
@@ -1297,10 +1443,24 @@
   }
   form.addEventListener('input', syncFormState);
 
+  function renderHowto() {
+    const pf = S.prefix;
+    $('howtoSteps').innerHTML = isUnlimited()
+      ? `<li><b>누구나</b> 바로 참여할 수 있어요 (의자는 ${UNLIMITED_SEATS}개)</li>
+         <li>시청자 차례에 <b class="kbd">${pf}단어</b> 를 입력!</li>
+         <li><b>가장 먼저</b> 맞힌 사람이 정답</li>`
+      : `<li><b class="kbd">${pf}참여</b> 로 자리에 앉아요 (최대 ${MAX_SEATS}명)</li>
+         <li>스트리머가 시작하면 <b>앉은 순서대로</b> 차례가 와요</li>
+         <li>내 차례에 <b class="kbd">${pf}단어</b> 를 입력!</li>`;
+    $('howtoExtra').classList.toggle('hidden', isUnlimited());
+  }
+
   function applySettings() {
     $('testPanel').classList.toggle('hidden', !S.showTestPanel);
-    document.querySelector('.waiting-panel').classList.toggle('hidden', !S.showWaitingPanel);
-    if (seats.length !== S.maxSeats) resizeSeats(S.maxSeats);
+    document.querySelector('.waiting-panel').classList.toggle('hidden', !S.showWaitingPanel || isUnlimited());
+    if (isUnlimited()) { waiting.length = 0; renderWaiting(); }
+    renderHowto();
+    if (seats.length !== seatCount()) resizeSeats(seatCount());
     else renderSeats();
     renderBoard();
     updateStats();
@@ -1359,12 +1519,38 @@
   $('askOk').addEventListener('click', () => closeAsk(true));
   $('askCancel').addEventListener('click', () => closeAsk(false));
   $('askOverlay').addEventListener('click', (e) => { if (e.target.id === 'askOverlay') closeAsk(false); });
+  $('historyReset').addEventListener('click', resetHistory);
+  $('askInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); closeAsk(true); }
+  });
   $('closeResultBtn').addEventListener('click', () => $('resultOverlay').classList.add('hidden'));
 
+  function submitStreamerWord() {
+    const word = $('streamerWord').value.trim().replace(/^!/, '').split(/\s+/)[0];
+    if (!word) return;
+    if (G.phase !== 'playing' || G.turn !== 'streamer') {
+      toast(G.phase === 'playing' ? '지금은 시청자 차례예요' : '게임을 시작하면 입력할 수 있어요', 'info');
+      return;
+    }
+    streamerAttempt(word);
+  }
+  // 한글 입력 중(조합 중) Enter 를 누르면 글자가 끝난 뒤에 제출
+  let composing = false;
+  let submitAfterCompose = false;
+  $('streamerWord').addEventListener('compositionstart', () => { composing = true; });
+  $('streamerWord').addEventListener('compositionend', () => {
+    composing = false;
+    if (submitAfterCompose) { submitAfterCompose = false; setTimeout(submitStreamerWord, 0); }
+  });
+  $('streamerWord').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (e.isComposing || composing || e.keyCode === 229) { submitAfterCompose = true; return; }
+    submitStreamerWord();
+  });
   $('streamerForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const word = $('streamerWord').value.trim().replace(/^!/, '');
-    if (word) streamerAttempt(word);
+    submitStreamerWord();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -1391,7 +1577,7 @@
   /* =========================================================
    * 시작
    * ======================================================= */
-  seats = Array(S.maxSeats).fill(null);
+  seats = Array(seatCount()).fill(null);
   applySettings();
   renderTurn();
   requestAnimationFrame(loop);

@@ -29,6 +29,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
+  height: 100vh;
+  overflow: hidden;
   background:
     radial-gradient(circle at 10% 0%, #fff3d9 0, transparent 40%),
     radial-gradient(circle at 90% 10%, #e7f7ff 0, transparent 40%),
@@ -128,6 +130,7 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
   gap: 18px;
   padding: 18px 24px 24px;
   min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
 }
 .classroom {
   position: relative;
@@ -274,11 +277,12 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 /* 바닥 + 좌석 */
 .floor {
   flex: 1;
-  padding: 26px 30px 30px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 30px 12px;
   background:
     repeating-linear-gradient(90deg, transparent 0 118px, var(--floor-line) 118px 121px),
     var(--floor);
-  overflow: auto;
 }
 .seats {
   display: grid;
@@ -290,11 +294,9 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
   position: relative;
   display: flex; flex-direction: column; align-items: center;
   min-height: 130px;
-  animation: seatIn .4s ease backwards;
 }
 @keyframes seatIn { from { transform: translateY(12px); opacity: 0; } }
 .seat .avatar { z-index: 1; margin-bottom: -10px; }
-.seat.joined .avatar { animation: hop .5s ease; }
 @keyframes hop { 0% { transform: translateY(-30px) scale(.6); opacity: 0; } 70% { transform: translateY(4px); } 100% { transform: none; opacity: 1; } }
 .desk {
   position: relative; z-index: 2;
@@ -435,31 +437,47 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 @keyframes shakeHead { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
 .avatar.oops::after { content: '💦'; position: absolute; right: -4px; top: 0; font-size: 14px; z-index: 5; }
 
-/* 장식: 귀 · 리본 · 새싹 · 별 */
-.av-acc { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+/* 남성체 머리 */
+.hair-short .av-hair { height: 15px; }
+.hair-short .av-hair::after { top: 12px; height: 8px;
+  background: radial-gradient(circle at 20% 0, var(--hair) 8px, transparent 8.5px), radial-gradient(circle at 50% 0, var(--hair) 9px, transparent 9.5px), radial-gradient(circle at 80% 0, var(--hair) 8px, transparent 8.5px); }
+.hair-spiky .av-hair { height: 13px; }
+.hair-spiky .av-hair::after { top: 12px; height: 9px; background: var(--hair);
+  clip-path: polygon(0 0, 100% 0, 100% 40%, 92% 100%, 83% 40%, 75% 100%, 66% 40%, 58% 100%, 50% 40%, 42% 100%, 34% 40%, 25% 100%, 17% 40%, 8% 100%, 0 40%); }
+.hair-side .av-hair { height: 14px; }
+.hair-side .av-hair::after { top: 12px; height: 12px; background: var(--hair); clip-path: polygon(0 0, 100% 0, 100% 25%, 38% 100%, 0 55%); }
+.hair-buzz .av-hair { height: 11px; opacity: .85; }
+.hair-buzz .av-hair::after { display: none; }
+.hair-cap .av-hair { height: 17px; background: color-mix(in srgb, var(--shirt) 80%, #000 20%); }
+.hair-cap .av-hair::after { top: 15px; left: -2px; right: 26px; height: 5px; border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--shirt) 65%, #000 35%); }
+/* 여성체 머리 */
+.hair-ponytail .av-back { top: 10px; left: auto; right: -2px; transform: rotate(20deg); width: 16px; height: 34px; border-radius: 10px 10px 14px 14px; }
+.hair-ponytail .av-hair::after, .hair-pigtail .av-hair::after, .hair-bun .av-hair::after {
+  background: radial-gradient(circle at 28% 0, var(--hair) 12px, transparent 12.5px), radial-gradient(circle at 74% 0, var(--hair) 10px, transparent 10.5px); }
+
+/* 몸: 남성 V 옷깃 / 여성 둥근 옷깃 + 작은 리본 */
+.g-m .av-body { width: 50px; border-radius: 22px 22px 8px 8px; }
+.g-m .av-body .collar { width: 16px; height: 10px; border-radius: 0; background: transparent;
+  border-left: 8px solid transparent; border-right: 8px solid transparent; border-top: 10px solid rgba(255,255,255,.8); box-sizing: border-box; }
+.g-f .av-body { width: 46px; }
+.g-f .av-body .collar::after { content: ''; position: absolute; left: 50%; top: 7px; transform: translateX(-50%); width: 8px; height: 5px; border-radius: 3px; background: #ff6b8b; }
+
+/* 소품: 안경(남) · 리본 · 머리핀(여) */
+.glasses { display: none; position: absolute; top: 22px; left: 10px; right: 10px; height: 16px; z-index: 4; }
+.glasses i { position: absolute; top: 0; width: 16px; height: 14px; border: 2px solid #5a4636; border-radius: 6px; box-sizing: border-box; }
+.glasses i:first-child { left: 0; } .glasses i:last-child { right: 0; }
+.glasses::after { content: ''; position: absolute; left: 50%; top: 5px; width: 6px; height: 2px; background: #5a4636; transform: translateX(-50%); }
+.acc-glasses .glasses { display: block; }
+.av-acc { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: none; }
 .av-acc i { position: absolute; display: block; }
-.acc-cat .av-acc i { top: 0; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 18px solid var(--hair); }
-.acc-cat .av-acc i:first-child { left: 10px; transform: rotate(-18deg); }
-.acc-cat .av-acc i:last-child { right: 10px; transform: rotate(18deg); }
-.acc-bear .av-acc i { top: 1px; width: 18px; height: 18px; border-radius: 50%; background: var(--hair); box-shadow: inset 0 0 0 5px var(--hair), inset 0 0 0 9px #ffb7a8; }
-.acc-bear .av-acc i:first-child { left: 7px; } .acc-bear .av-acc i:last-child { right: 7px; }
-.acc-bunny .av-acc i { top: -20px; width: 12px; height: 30px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 8px #ffc2d1; }
-.acc-bunny .av-acc i:first-child { left: 17px; transform: rotate(-10deg); } .acc-bunny .av-acc i:last-child { right: 17px; transform: rotate(10deg); }
-.acc-ribbon .av-acc { z-index: 3; }
+.acc-ribbon .av-acc, .acc-pin .av-acc { display: block; }
 .acc-ribbon .av-acc i { top: 4px; right: 6px; width: 13px; height: 11px; background: #ff6b8b; border-radius: 50% 10% 50% 10%; }
 .acc-ribbon .av-acc i:first-child { right: 17px; border-radius: 10% 50% 10% 50%; }
-.acc-sprout .av-acc i { top: -8px; left: 50%; width: 12px; height: 8px; background: #7ccf5b; border-radius: 0 100% 0 100%; }
-.acc-sprout .av-acc i:first-child { transform: translateX(-12px) rotate(-10deg); border-radius: 100% 0 100% 0; }
-.acc-sprout .av-acc i:last-child { transform: translateX(0) rotate(10deg); }
-.acc-sprout .av-acc::after { content: ''; position: absolute; top: -1px; left: 50%; width: 2px; height: 8px; background: #5daa3f; transform: translateX(-1px); }
-.acc-star .av-acc { z-index: 3; }
-.acc-star .av-acc i:first-child { top: 2px; right: 6px; font-style: normal; }
-.acc-star .av-acc i:first-child::before { content: '★'; color: #ffc93c; font-size: 15px; text-shadow: 0 1px 0 #e0a51e; }
-.acc-star .av-acc i:last-child { display: none; }
-.acc-none .av-acc { display: none; }
+.acc-pin .av-acc i:first-child { top: 10px; left: 9px; width: 12px; height: 5px; border-radius: 3px; background: #ffc93c; transform: rotate(-20deg); }
+.acc-pin .av-acc i:last-child { display: none; }
 
 /* 마네킹 인형: 얼굴 대신 실밥 웃음 */
-.avatar.mannequin .av-hair, .avatar.mannequin .eye, .avatar.mannequin .mouth { display: none; }
+.avatar.mannequin .av-hair, .avatar.mannequin .eye, .avatar.mannequin .mouth, .avatar.mannequin .glasses, .avatar.mannequin .av-acc { display: none; }
 .avatar.mannequin .av-head { box-shadow: inset 0 0 0 2px #e2c8a4; }
 .avatar.mannequin .av-head::after { content: '× ×'; position: absolute; top: 20px; left: 0; right: 0; text-align: center; font-family: 'Jua'; color: #c9a77c; font-size: 15px; letter-spacing: 6px; }
 
@@ -508,7 +526,7 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 .teacher .bubble { bottom: calc(100% + 4px); font-size: 17px; }
 
 /* ---------- 사이드 ---------- */
-.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; }
 .panel { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
 .panel h2 { margin: 0 0 8px; font-size: 19px; display: flex; align-items: baseline; gap: 8px; }
 .panel p { margin: 4px 0; font-size: 14px; line-height: 1.5; }
@@ -589,7 +607,8 @@ fieldset label.check { justify-content: flex-start; }
 
 /* ---------- 반응형 ---------- */
 @media (max-width: 1100px) {
-  .layout { grid-template-columns: 1fr; }
+  body { height: auto; overflow: auto; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto; }
   .scoreboard { display: none; }
   .settings-body { grid-template-columns: 1fr; }
   .board-frame { width: 100%; }
@@ -644,4 +663,12 @@ fieldset label.check { justify-content: flex-start; }
 @keyframes shakeT { 0%, 100% { transform: scale(1.15); } 25% { transform: scale(1.15) rotate(-8deg); } 75% { transform: scale(1.15) rotate(8deg); } }
 /* 귀·장식이 말풍선에 가리지 않게 조금 위로 */
 .seat .bubble { bottom: calc(100% + 10px); }
-.seats { gap: 66px 18px; padding-top: 64px; }
+.seats { gap: 50px 18px; padding-top: 50px; justify-content: center; transform-origin: top center; }
+.seats.unlimited .order-num { display: none; }
+
+/* 단어장 초기화 버튼 · 제시어 입력칸 · 스트리머 차례 표시 */
+.mini-btn { margin-left: auto; border: 0; background: #f6eedf; border-radius: 99px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+.mini-btn:hover { background: #efe2c9; }
+.ask-input { width: 100%; font-size: 20px; padding: 10px 14px; border-radius: 14px; border: 3px solid var(--line); outline: none; font-family: 'Jua'; text-align: center; margin-bottom: 16px; }
+.ask-input:focus { border-color: var(--yellow); }
+.streamer-input.my-turn input { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255, 107, 139, .18); }

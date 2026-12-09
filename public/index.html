@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <!-- 상단 바 -->
@@ -71,13 +71,13 @@
           </div>
         </div>
         <form class="streamer-input" id="streamerForm" autocomplete="off">
-          <input id="streamerWord" type="text" maxlength="20" placeholder="스트리머 단어 입력 후 Enter" disabled>
-          <button class="btn btn-primary" type="submit" id="streamerSubmit" disabled>제출</button>
+          <input id="streamerWord" type="text" maxlength="20" placeholder="스트리머 단어 입력 후 Enter" autocomplete="off">
+          <button class="btn btn-primary" type="submit" id="streamerSubmit">제출</button>
         </form>
         <div class="controls">
           <button class="btn btn-start" id="startBtn" type="button">▶ 게임 시작</button>
           <button class="btn btn-ghost" id="pauseBtn" type="button" disabled>⏸ 일시정지</button>
-          <button class="btn btn-ghost" id="skipBtn" type="button" disabled title="현재 단어를 버리고 새 제시어로">↻ 새 제시어</button>
+          <button class="btn btn-ghost" id="skipBtn" type="button" title="제시어를 직접 정하거나 랜덤으로 바꾸기">↻ 새 제시어</button>
         </div>
       </div>
 
@@ -91,12 +91,8 @@
     <aside class="side">
       <div class="panel howto">
         <h2>참여 방법</h2>
-        <ol class="howto-steps">
-          <li><b class="kbd"><span class="prefix-show">!</span>참여</b> 로 자리에 앉아요</li>
-          <li>스트리머가 시작하면 <b>앉은 순서대로</b> 차례가 와요</li>
-          <li>내 차례에 <b class="kbd"><span class="prefix-show">!</span>단어</b> 를 입력!</li>
-        </ol>
-        <p class="muted small">자리가 꽉 찼으면 <b><span class="prefix-show">!</span>대기</b> 로 줄 서기 · <b><span class="prefix-show">!</span>퇴장</b> 으로 나가기</p>
+        <ol class="howto-steps" id="howtoSteps"></ol>
+        <p class="muted small" id="howtoExtra">자리가 꽉 찼으면 <b><span class="prefix-show">!</span>대기</b> 로 줄 서기 · <b><span class="prefix-show">!</span>퇴장</b> 으로 나가기</p>
         <div class="howto-stats">
           <span>좌석 <b id="seatStat">0/8</b></span>
           <span>대기 <b id="waitStat">0</b></span>
@@ -105,7 +101,7 @@
       </div>
 
       <div class="panel history-panel">
-        <h2>단어장 <span class="muted small" id="historyCount"></span></h2>
+        <h2>단어장 <span class="muted small" id="historyCount"></span><button type="button" class="mini-btn" id="historyReset" title="입력 기록 초기화">🧹 초기화</button></h2>
         <ol class="history" id="history"></ol>
       </div>
 
@@ -169,9 +165,16 @@
 
         <fieldset>
           <legend>인원 · 순서</legend>
-          <label>방 최대 인원 (좌석 수) <input type="number" name="maxSeats" min="2" max="30"></label>
+          <label>게임 모드
+            <select name="mode">
+              <option value="seats">착석 순서 (최대 10명)</option>
+              <option value="unlimited">언리밋 (누구나 참여 · 의자 7개)</option>
+            </select>
+          </label>
+          <label>방 최대 인원 (착석 순서 모드) <input type="number" name="maxSeats" min="2" max="10"></label>
           <p class="hint">시청자는 <b>!참여</b> 로 앉은 순서대로 한 명씩 차례가 와요. 자기 차례가 아닐 때 친 단어는 무시돼요.
-            자리가 꽉 차면 <b>!대기</b> 로 대기열에 들어가고, 자리가 나면 앞사람부터 앉아요.</p>
+            자리가 꽉 차면 <b>!대기</b> 로 대기열에 들어가고, 자리가 나면 앞사람부터 앉아요.<br>
+            <b>언리밋</b>: 참여 없이 누구나 단어를 칠 수 있고 가장 먼저 맞힌 사람이 정답이에요. 의자 7개에는 최근에 채팅한 사람이 앉아요.</p>
         </fieldset>
 
         <fieldset>
@@ -226,6 +229,7 @@
       <div class="ask-icon">🔔</div>
       <h2 id="askTitle">확인</h2>
       <p id="askMessage"></p>
+      <input id="askInput" class="ask-input hidden" type="text" maxlength="20" autocomplete="off">
       <div class="result-actions">
         <button type="button" class="btn btn-ghost" id="askCancel">취소</button>
         <button type="button" class="btn btn-primary" id="askOk">확인</button>
@@ -234,6 +238,6 @@
   </div>
 
   <script src="vendor/socket.io-2.0.3.js"></script>
-  <script src="game.js?v=7"></script>
+  <script src="game.js?v=8"></script>
 </body>
 </html>
