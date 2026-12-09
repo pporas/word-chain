@@ -752,8 +752,17 @@
   }
 
   /** 그 글자로 시작하는 단어가 사전에 있는지 (한방 단어 판정) */
+  // 자주 쓰는 한글 2350자는 미리 조사한 표(data/hanbang.json)로 바로 판정
+  let hanbangTable = null; // { min, checked: Set, none: Set }
+  fetch('data/hanbang.json?v=1')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((t) => { if (t) hanbangTable = { min: t.min, checked: new Set(t.checked), none: new Set(t.none) }; })
+    .catch(() => {});
   const nextCache = new Map();
   function nextLookup(ch) {
+    if (hanbangTable && hanbangTable.min === S.minWordLength && hanbangTable.checked.has(ch)) {
+      return Promise.resolve({ possible: !hanbangTable.none.has(ch), error: null });
+    }
     const key = `${ch}/${S.minWordLength}`;
     const saved = store[`n:${key}`];
     if (saved !== undefined) return Promise.resolve({ possible: saved, error: null });
@@ -1560,6 +1569,15 @@
   let composing = false;
   let submitAfterCompose = false;
   $('streamerWord').addEventListener('compositionstart', () => { composing = true; });
+  // 타이핑하는 동안 미리 사전 조회 → Enter 를 누를 때쯤엔 결과가 와 있음
+  let typingTimer = null;
+  $('streamerWord').addEventListener('input', () => {
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => {
+      const w = $('streamerWord').value.trim().replace(/^!/, '').split(/\s+/)[0];
+      if (G.phase === 'playing' && w.length >= S.minWordLength) prefetch(w);
+    }, 250);
+  });
   $('streamerWord').addEventListener('compositionend', () => {
     composing = false;
     if (submitAfterCompose) { submitAfterCompose = false; setTimeout(submitStreamerWord, 0); }
