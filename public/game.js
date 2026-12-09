@@ -164,7 +164,9 @@
   const SKINS = ['#ffe0c7', '#f9d3b0', '#f1c29a', '#e7b48a', '#fde7d6'];
   const HAIRS = ['#3b2a20', '#5a3825', '#2b2b2b', '#8a5a3b', '#d9a25b', '#ff9fb5', '#7a9cff'];
   const SHIRTS = ['#ff7a59', '#4aa3ff', '#2ec49a', '#ffd257', '#b18cff', '#ff6b8b', '#5fd0e0', '#9ad154', '#ffa24a'];
-  const HAIR_STYLES = ['', 'style1', 'style2', 'style3', 'cap'];
+  const HAIR_STYLES = ['short', 'bob', 'long', 'pigtail', 'bun', 'short'];
+  const ACCESSORIES = ['none', 'cat', 'bear', 'bunny', 'ribbon', 'sprout', 'none', 'star'];
+  const MOUTHS = ['smile', 'cat', 'smile', 'open'];
 
   function hash(str) {
     let h = 2166136261;
@@ -173,30 +175,48 @@
   }
   function lookFor(id) {
     const h = hash(String(id));
+    const h2 = hash(`${id}#2`);
     return {
       skin: SKINS[h % SKINS.length],
       hair: HAIRS[(h >>> 3) % HAIRS.length],
       shirt: SHIRTS[(h >>> 7) % SHIRTS.length],
       style: HAIR_STYLES[(h >>> 11) % HAIR_STYLES.length],
+      acc: ACCESSORIES[h2 % ACCESSORIES.length],
+      mouth: MOUTHS[(h2 >>> 4) % MOUTHS.length],
+      blink: ((h2 >>> 8) % 40) / 10, // 깜빡이는 타이밍을 사람마다 다르게
       mannequin: ((h >>> 15) & 1) === 1,
     };
   }
   function buildAvatar(look, extraClass = '') {
     const a = document.createElement('div');
     const isMannequin = S.avatarStyle === 'mannequin' || (S.avatarStyle === 'mix' && look.mannequin);
-    a.className = `avatar ${isMannequin ? 'mannequin' : ''} ${extraClass}`;
-    a.style.setProperty('--skin', look.skin);
-    a.style.setProperty('--hair', isMannequin ? '#e8d6ba' : look.hair);
+    const style = isMannequin ? 'none' : look.style;
+    const acc = isMannequin ? 'none' : (look.acc || 'none');
+    a.className = `avatar hair-${style} acc-${acc} mouth-${look.mouth || 'smile'} ${isMannequin ? 'mannequin' : ''} ${extraClass}`;
+    a.style.setProperty('--skin', isMannequin ? '#f1dcc0' : look.skin);
+    a.style.setProperty('--hair', look.hair);
     a.style.setProperty('--shirt', look.shirt);
+    a.style.setProperty('--blink-delay', `${look.blink || 0}s`);
     a.innerHTML = `
-      <div class="av-body"></div>
+      <div class="av-back"></div>
+      <div class="av-acc"><i></i><i></i></div>
+      <div class="av-body"><span class="collar"></span></div>
       <div class="av-head">
+        <div class="av-hair"></div>
         <span class="eye l"></span><span class="eye r"></span>
         <span class="cheek l"></span><span class="cheek r"></span>
         <span class="mouth"></span>
-      </div>
-      <div class="av-hair ${isMannequin ? '' : look.style}"></div>`;
+      </div>`;
     return a;
+  }
+  /** 잠깐 표정 바꾸기: happy(^^) / oops(><) */
+  function emote(avatarEl, kind, ms = 1400) {
+    if (!avatarEl) return;
+    avatarEl.classList.remove('happy', 'oops');
+    void avatarEl.offsetWidth;
+    avatarEl.classList.add(kind);
+    clearTimeout(avatarEl._emoteTimer);
+    avatarEl._emoteTimer = setTimeout(() => avatarEl.classList.remove(kind), ms);
   }
 
   /* =========================================================
@@ -363,8 +383,10 @@
       seat.appendChild(bubble);
       seat.appendChild(buildAvatar(p.look));
 
+      seat.style.setProperty('--skin', p.look.skin);
       const desk = document.createElement('div');
       desk.className = 'desk';
+      desk.insertAdjacentHTML('beforeend', '<span class="hand l"></span><span class="hand r"></span>');
       const order = document.createElement('span');
       order.className = 'order-num';
       const tag = document.createElement('span');
@@ -460,6 +482,8 @@
     if (av) {
       av.classList.add('talk');
       setTimeout(() => av.classList.remove('talk'), 700);
+      if (cls === 'ok') emote(av, 'happy');
+      else if (cls === 'bad') emote(av, 'oops');
     }
     clearTimeout(p.bubbleTimer);
     p.bubbleTimer = setTimeout(() => applyBubble(p), S.bubbleSeconds * 1000 + 30);
@@ -482,7 +506,7 @@
   const teacher = { el: $('teacher'), bubble: null };
   function teacherSay(text, cls = '', sub = '') { setBubble(teacher, text, cls, sub); }
   teacher.el.querySelector('#streamerAvatar').replaceWith(
-    Object.assign(buildAvatar({ skin: '#ffe0c7', hair: '#3b2a20', shirt: '#ff6b8b', style: 'style3', mannequin: false }), { id: 'streamerAvatar' }),
+    Object.assign(buildAvatar({ skin: '#ffe0c7', hair: '#3b2a20', shirt: '#ff6b8b', style: 'long', acc: 'star', mouth: 'smile', blink: 1, mannequin: false }), { id: 'streamerAvatar' }),
   );
 
   /* 칠판 */

@@ -334,46 +334,151 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 }
 .seat:hover .kick { opacity: 1; }
 
-/* ---------- 캐릭터 ---------- */
-.avatar { position: relative; width: 70px; height: 76px; }
+/* ---------- 캐릭터 (꼬마 친구들) ---------- */
+.avatar { position: relative; width: 72px; height: 78px; --ink-face: #4a3428; }
+
+/* 몸 */
 .av-body {
   position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-  width: 62px; height: 34px; border-radius: 26px 26px 8px 8px;
+  width: 48px; height: 30px; border-radius: 24px 24px 10px 10px;
   background: var(--shirt);
+  box-shadow: inset 0 -6px 0 rgba(0,0,0,.06);
 }
-.av-body::after { /* 옷깃 */
-  content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-  width: 18px; height: 10px; border-radius: 0 0 10px 10px; background: rgba(255,255,255,.55);
+.av-body .collar {
+  position: absolute; top: -1px; left: 50%; transform: translateX(-50%);
+  width: 20px; height: 9px; border-radius: 0 0 12px 12px; background: rgba(255,255,255,.75);
 }
+
+/* 머리 (크게 · 둥글게) */
 .av-head {
-  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-  width: 50px; height: 50px; border-radius: 50%;
-  background: var(--skin); z-index: 1;
+  position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+  width: 58px; height: 52px; border-radius: 50% 50% 46% 46% / 55% 55% 45% 45%;
+  background: var(--skin); z-index: 2; overflow: hidden;
+  box-shadow: inset 0 -4px 0 rgba(0,0,0,.04);
 }
+/* 앞머리: 둥근 앞머리 세 덩이 */
 .av-hair {
-  position: absolute; top: -3px; left: 50%; transform: translateX(-50%);
-  width: 54px; height: 30px; border-radius: 28px 28px 10px 10px;
-  background: var(--hair); z-index: 2;
+  position: absolute; left: 0; right: 0; top: 0; height: 17px; background: var(--hair);
 }
-.av-hair.style1 { border-radius: 28px 28px 30px 4px; }
-.av-hair.style2 { height: 24px; border-radius: 28px 28px 4px 30px; }
-.av-hair.style3 { width: 58px; height: 34px; border-radius: 30px 30px 6px 6px; }
-.av-hair.style3::after { /* 묶은 머리 */
-  content: ''; position: absolute; right: -8px; top: 10px; width: 14px; height: 14px; border-radius: 50%; background: var(--hair);
+.av-hair::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 14px; height: 10px;
+  background:
+    radial-gradient(circle at 18% 0, var(--hair) 9px, transparent 9.5px),
+    radial-gradient(circle at 50% 0, var(--hair) 11px, transparent 11.5px),
+    radial-gradient(circle at 82% 0, var(--hair) 9px, transparent 9.5px);
 }
-.av-hair.cap { background: var(--shirt); height: 22px; }
-.av-hair.cap::after { content: ''; position: absolute; left: -10px; bottom: 0; width: 30px; height: 7px; border-radius: 6px; background: var(--shirt); filter: brightness(.85); }
-.eye { position: absolute; top: 25px; width: 5px; height: 7px; border-radius: 3px; background: #3b3226; z-index: 3; }
+.hair-long .av-hair::after, .hair-bob .av-hair::after {
+  background:
+    radial-gradient(circle at 25% 0, var(--hair) 12px, transparent 12.5px),
+    radial-gradient(circle at 72% 0, var(--hair) 10px, transparent 10.5px);
+}
+/* 뒷머리 (단발 / 긴머리 / 양갈래 / 똥머리) */
+.av-back { position: absolute; left: 50%; transform: translateX(-50%); background: var(--hair); z-index: 0; }
+.hair-bob .av-back { top: 6px; width: 64px; height: 46px; border-radius: 30px 30px 14px 14px; }
+.hair-long .av-back { top: 6px; width: 64px; height: 62px; border-radius: 30px 30px 18px 18px; }
+.hair-pigtail .av-back { top: 22px; width: 82px; height: 0; }
+.hair-pigtail .av-back::before, .hair-pigtail .av-back::after {
+  content: ''; position: absolute; top: 0; width: 18px; height: 24px; border-radius: 50%; background: var(--hair);
+}
+.hair-pigtail .av-back::before { left: 0; transform: rotate(20deg); }
+.hair-pigtail .av-back::after { right: 0; transform: rotate(-20deg); }
+.hair-bun .av-back { top: -4px; width: 22px; height: 22px; border-radius: 50%; }
+.hair-short .av-back, .hair-none .av-back { display: none; }
+
+/* 눈: 반짝이는 동그란 눈 + 깜빡임 */
+.eye {
+  position: absolute; top: 25px; width: 8px; height: 10px; border-radius: 50%;
+  background: var(--ink-face); z-index: 3;
+  animation: blink 4.6s infinite; animation-delay: var(--blink-delay, 0s);
+  transform-origin: center 60%;
+}
+.eye::after { content: ''; position: absolute; top: 2px; left: 1.5px; width: 3px; height: 3px; border-radius: 50%; background: #fff; }
 .eye.l { left: 15px; } .eye.r { right: 15px; }
-.mouth { position: absolute; top: 35px; left: 50%; transform: translateX(-50%); width: 12px; height: 6px; border-radius: 0 0 8px 8px; background: #c4533f; z-index: 3; }
-.cheek { position: absolute; top: 32px; width: 8px; height: 5px; border-radius: 50%; background: #ff9b9b; opacity: .6; z-index: 3; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+
+.cheek { position: absolute; top: 34px; width: 10px; height: 6px; border-radius: 50%; background: #ff8fa3; opacity: .55; z-index: 3; }
 .cheek.l { left: 6px; } .cheek.r { right: 6px; }
-.avatar.talk .mouth { animation: talk .18s infinite alternate; }
-@keyframes talk { to { height: 10px; } }
-.avatar.sad .mouth { border-radius: 8px 8px 0 0; top: 38px; }
-.avatar.mannequin { --skin: #f3e3cc; }
-.avatar.mannequin .eye, .avatar.mannequin .mouth, .avatar.mannequin .cheek { display: none; }
-.avatar.mannequin .av-head::after { content: '?'; position: absolute; inset: 0; display: grid; place-items: center; font-family: 'Jua'; color: #cdb896; font-size: 22px; }
+
+/* 입 */
+.mouth {
+  position: absolute; top: 35px; left: 50%; transform: translateX(-50%);
+  width: 9px; height: 5px; z-index: 3;
+  border: 2px solid var(--ink-face); border-top: 0; border-radius: 0 0 9px 9px;
+}
+.mouth-cat .mouth { width: 12px; height: 5px; border: 0; }
+.mouth-cat .mouth::before, .mouth-cat .mouth::after {
+  content: ''; position: absolute; top: 0; width: 6px; height: 4px;
+  border: 2px solid var(--ink-face); border-top: 0; border-radius: 0 0 6px 6px; box-sizing: border-box;
+}
+.mouth-cat .mouth::before { left: 0; } .mouth-cat .mouth::after { right: 0; }
+.mouth-open .mouth { width: 8px; height: 7px; border: 0; border-radius: 50% 50% 60% 60%; background: #d9574a; }
+
+/* 말할 때: 입이 오물오물 */
+.avatar.talk .mouth { width: 9px; height: 8px; border: 0; border-radius: 50%; background: #d9574a; animation: talk .16s infinite alternate; }
+.avatar.talk .mouth::before, .avatar.talk .mouth::after { display: none; }
+@keyframes talk { to { height: 4px; } }
+
+/* 정답: ^ ^ 눈웃음 + 폴짝 */
+.avatar.happy .eye { height: 6px; width: 9px; background: transparent; border: 2.5px solid var(--ink-face); border-bottom: 0; border-radius: 9px 9px 0 0; animation: none; top: 27px; }
+.avatar.happy .eye::after { display: none; }
+.avatar.happy .cheek { opacity: .9; }
+.avatar.happy { animation: jump .5s ease; }
+@keyframes jump { 40% { transform: translateY(-10px); } }
+
+/* 오답: > < 찡그림 + 도리도리 */
+.avatar.oops .eye { width: 9px; height: 2.5px; border-radius: 2px; animation: none; top: 29px; }
+.avatar.oops .eye::after { display: none; }
+.avatar.oops .eye.l { transform: rotate(25deg); } .avatar.oops .eye.r { transform: rotate(-25deg); }
+.avatar.oops .mouth { width: 8px; height: 4px; border: 2px solid var(--ink-face); border-bottom: 0; border-radius: 8px 8px 0 0; top: 38px; background: none; }
+.avatar.oops .mouth::before, .avatar.oops .mouth::after { display: none; }
+.avatar.oops { animation: shakeHead .45s ease; }
+@keyframes shakeHead { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+.avatar.oops::after { content: '💦'; position: absolute; right: -4px; top: 0; font-size: 14px; z-index: 5; }
+
+/* 장식: 귀 · 리본 · 새싹 · 별 */
+.av-acc { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.av-acc i { position: absolute; display: block; }
+.acc-cat .av-acc i { top: 0; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 18px solid var(--hair); }
+.acc-cat .av-acc i:first-child { left: 10px; transform: rotate(-18deg); }
+.acc-cat .av-acc i:last-child { right: 10px; transform: rotate(18deg); }
+.acc-bear .av-acc i { top: 1px; width: 18px; height: 18px; border-radius: 50%; background: var(--hair); box-shadow: inset 0 0 0 5px var(--hair), inset 0 0 0 9px #ffb7a8; }
+.acc-bear .av-acc i:first-child { left: 7px; } .acc-bear .av-acc i:last-child { right: 7px; }
+.acc-bunny .av-acc i { top: -20px; width: 12px; height: 30px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 8px #ffc2d1; }
+.acc-bunny .av-acc i:first-child { left: 17px; transform: rotate(-10deg); } .acc-bunny .av-acc i:last-child { right: 17px; transform: rotate(10deg); }
+.acc-ribbon .av-acc { z-index: 3; }
+.acc-ribbon .av-acc i { top: 4px; right: 6px; width: 13px; height: 11px; background: #ff6b8b; border-radius: 50% 10% 50% 10%; }
+.acc-ribbon .av-acc i:first-child { right: 17px; border-radius: 10% 50% 10% 50%; }
+.acc-sprout .av-acc i { top: -8px; left: 50%; width: 12px; height: 8px; background: #7ccf5b; border-radius: 0 100% 0 100%; }
+.acc-sprout .av-acc i:first-child { transform: translateX(-12px) rotate(-10deg); border-radius: 100% 0 100% 0; }
+.acc-sprout .av-acc i:last-child { transform: translateX(0) rotate(10deg); }
+.acc-sprout .av-acc::after { content: ''; position: absolute; top: -1px; left: 50%; width: 2px; height: 8px; background: #5daa3f; transform: translateX(-1px); }
+.acc-star .av-acc { z-index: 3; }
+.acc-star .av-acc i:first-child { top: 2px; right: 6px; font-style: normal; }
+.acc-star .av-acc i:first-child::before { content: '★'; color: #ffc93c; font-size: 15px; text-shadow: 0 1px 0 #e0a51e; }
+.acc-star .av-acc i:last-child { display: none; }
+.acc-none .av-acc { display: none; }
+
+/* 마네킹 인형: 얼굴 대신 실밥 웃음 */
+.avatar.mannequin .av-hair, .avatar.mannequin .eye, .avatar.mannequin .mouth { display: none; }
+.avatar.mannequin .av-head { box-shadow: inset 0 0 0 2px #e2c8a4; }
+.avatar.mannequin .av-head::after { content: '× ×'; position: absolute; top: 20px; left: 0; right: 0; text-align: center; font-family: 'Jua'; color: #c9a77c; font-size: 15px; letter-spacing: 6px; }
+
+/* 책상 위에 올린 두 손 */
+.desk .hand {
+  position: absolute; top: -6px; width: 13px; height: 10px; border-radius: 50%;
+  background: var(--skin, #ffe0c7); box-shadow: 0 1px 0 rgba(0,0,0,.08); z-index: 3;
+}
+.desk .hand.l { left: 30px; } .desk .hand.r { right: 30px; }
+.seat.myturn .desk .hand { animation: tap .35s infinite alternate; }
+.seat.myturn .desk .hand.r { animation-delay: .17s; }
+@keyframes tap { to { transform: translateY(-3px); } }
+
+/* 내 차례: 반짝이 */
+.seat.myturn .avatar::before {
+  content: '✨'; position: absolute; left: -10px; top: -6px; font-size: 16px; z-index: 5;
+  animation: twinkle .9s infinite alternate;
+}
+@keyframes twinkle { from { opacity: .3; transform: scale(.8); } to { opacity: 1; transform: scale(1.1); } }
 @keyframes bob { to { transform: scale(1.15) translateY(-5px); } }
 
 /* ---------- 말풍선 ---------- */
@@ -532,3 +637,11 @@ fieldset label.check { justify-content: flex-start; }
 .ask-card p { margin: 0 0 18px; color: var(--muted); line-height: 1.5; }
 .btn-danger { background: var(--red); color: #fff; box-shadow: 0 4px 0 #d23c3c; }
 #askOverlay { z-index: 70; }
+/* 교탁의 스트리머는 크게 보이므로 표정 동작에도 크기를 유지 */
+.teacher .avatar.happy { animation: jumpT .5s ease; }
+.teacher .avatar.oops { animation: shakeT .45s ease; }
+@keyframes jumpT { 0%, 100% { transform: scale(1.15); } 40% { transform: scale(1.15) translateY(-10px); } }
+@keyframes shakeT { 0%, 100% { transform: scale(1.15); } 25% { transform: scale(1.15) rotate(-8deg); } 75% { transform: scale(1.15) rotate(8deg); } }
+/* 귀·장식이 말풍선에 가리지 않게 조금 위로 */
+.seat .bubble { bottom: calc(100% + 10px); }
+.seats { gap: 66px 18px; padding-top: 64px; }
