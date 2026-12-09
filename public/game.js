@@ -484,25 +484,6 @@
     Object.assign(buildAvatar({ skin: '#ffe0c7', hair: '#3b2a20', shirt: '#ff6b8b', style: 'style3', mannequin: false }), { id: 'streamerAvatar' }),
   );
 
-  /* 목숨 */
-  function renderHearts(pop) {
-    const draw = (el, cur, max, popNow) => {
-      el.innerHTML = '';
-      for (let i = 0; i < max; i++) {
-        const s = document.createElement('span');
-        s.textContent = '❤';
-        s.style.color = i < cur ? '#ff5a7a' : '#d8cbb8';
-        if (i >= cur) s.className = 'lost';
-        if (popNow && i === cur) s.classList.add('pop');
-        s.style.display = 'inline-block';
-        el.appendChild(s);
-      }
-    };
-    const inGame = G.phase !== 'idle';
-    draw($('streamerHearts'), inGame ? G.streamerLives : S.streamerLives, S.streamerLives, pop === 'streamer');
-    draw($('viewerHearts'), inGame ? G.viewerLives : S.viewerLives, S.viewerLives, pop === 'viewers');
-  }
-
   /* 칠판 */
   function renderBoard(animate) {
     const wordEl = $('currentWord');
@@ -534,7 +515,6 @@
       s.textContent = c.word;
       trail.appendChild(s);
     });
-    $('chainCount').textContent = Math.max(0, G.chain.filter((c) => c.role !== 'system').length);
     $('roundInfo').textContent = `턴 ${G.totalTurns}`;
   }
 
@@ -702,7 +682,6 @@
     }
     resetRound();
     G.phase = 'countdown';
-    renderHearts();
     renderBoard();
     renderTurn();
     updateTurnMarks();
@@ -733,7 +712,6 @@
     updateTurnMarks();
     renderTurn();
     renderBoard();
-    renderHearts();
     updateTimerUI(0, 1);
     $('timerNum').textContent = '--';
   }
@@ -816,7 +794,6 @@
       addHistory('시간 초과', 'system', who, 'fail');
       if (vp) setBubble(vp, '으앗…', 'bad', '시간 초과');
     }
-    renderHearts(side);
     renderTurn();
 
     if (G.streamerLives <= 0) return endGame('viewers');
@@ -917,7 +894,7 @@
     fill.classList.toggle('warn', ratio < 0.5 && ratio >= 0.25);
     fill.classList.toggle('danger', ratio < 0.25);
     const num = $('timerNum');
-    num.textContent = `${(remaining / 1000).toFixed(1)}`;
+    num.textContent = `${(Math.max(0, remaining) / 1000).toFixed(1)}`;
     num.classList.toggle('danger', remaining < 3000 && remaining > 0);
   }
   function loop() {
@@ -1181,9 +1158,9 @@
   const STR_KEYS = ['firstTurn', 'prefix', 'avatarStyle'];
 
   function fillForm(src) {
-    NUM_KEYS.forEach((k) => { form.elements[k].value = src[k]; });
-    BOOL_KEYS.forEach((k) => { form.elements[k].checked = !!src[k]; });
-    STR_KEYS.forEach((k) => { form.elements[k].value = src[k]; });
+    NUM_KEYS.forEach((k) => { if (form.elements[k]) form.elements[k].value = src[k]; });
+    BOOL_KEYS.forEach((k) => { if (form.elements[k]) form.elements[k].checked = !!src[k]; });
+    STR_KEYS.forEach((k) => { if (form.elements[k]) form.elements[k].value = src[k]; });
     syncFormState();
   }
   function readForm() {
@@ -1195,10 +1172,10 @@
       if (el.max !== '') n = Math.min(Number(el.max), n);
       return n;
     };
-    NUM_KEYS.forEach((k) => { out[k] = clamp(form.elements[k].value, form.elements[k]); });
+    NUM_KEYS.forEach((k) => { if (form.elements[k]) out[k] = clamp(form.elements[k].value, form.elements[k]); });
     ['streamerLives', 'viewerLives', 'maxSeats', 'minWordLength'].forEach((k) => { out[k] = Math.round(out[k]); });
-    BOOL_KEYS.forEach((k) => { out[k] = form.elements[k].checked; });
-    STR_KEYS.forEach((k) => { out[k] = form.elements[k].value; });
+    BOOL_KEYS.forEach((k) => { if (form.elements[k]) out[k] = form.elements[k].checked; });
+    STR_KEYS.forEach((k) => { if (form.elements[k]) out[k] = form.elements[k].value; });
     out.prefix = (out.prefix || '!').trim() || '!';
     if (out.viewerMinTime > out.viewerStartTime) out.viewerMinTime = out.viewerStartTime;
     return out;
@@ -1217,7 +1194,6 @@
     document.querySelector('.waiting-panel').classList.toggle('hidden', !S.showWaitingPanel);
     if (seats.length !== S.maxSeats) resizeSeats(S.maxSeats);
     else renderSeats();
-    renderHearts();
     renderBoard();
     updateStats();
   }

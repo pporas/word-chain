@@ -10,11 +10,12 @@
 /index.html
   Cache-Control: no-cache
 
+# 화면 파일은 매번 새 버전인지 확인 (배포 직후 옛 파일과 섞이지 않게)
 /*.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: no-cache
 
 /*.css
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: no-cache
 
 /vendor/*
   Cache-Control: public, max-age=31536000, immutable
