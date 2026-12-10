@@ -235,7 +235,6 @@
   /* =========================================================
    * 플레이어 · 좌석 · 대기열
    * ======================================================= */
-  let joinCounter = 0; // 착석 순번
   const MAX_SEATS = 10;
   const UNLIMITED_SEATS = 5;
   function isUnlimited() { return S.mode === 'unlimited'; }
@@ -260,7 +259,7 @@
   }
 
   function seatedCount() { return seats.filter(Boolean).length; }
-  /** 착석한 순서대로 정렬된 시청자 목록 */
+  /** 자리 번호 순서대로 정렬된 시청자 목록 */
   function seatedPlayers() {
     return seats.filter(Boolean).map((id) => players.get(id)).filter(Boolean).sort((a, b) => a.joinSeq - b.joinSeq);
   }
@@ -289,7 +288,7 @@
   function sitDown(p, seatIdx) {
     seats[seatIdx] = p.id;
     p.seat = seatIdx;
-    p.joinSeq = ++joinCounter;
+    p.joinSeq = seatIdx; // 차례는 자리 순서대로 (자리는 움직이지 않음)
     p.justJoined = true;
     const wi = waiting.indexOf(p.id);
     if (wi >= 0) waiting.splice(wi, 1);
@@ -383,10 +382,6 @@
     } else {
       while (seats.length < n) seats.push(null);
     }
-    // 앞쪽 빈자리로 당겨 앉기 (착석 순번은 유지)
-    const ids = seats.filter(Boolean);
-    seats = seats.map((_, i) => ids[i] || null);
-    seats.forEach((id, i) => { if (id) players.get(id).seat = i; });
     fillSeatsFromWaiting();
     renderSeats();
     renderWaiting();
@@ -432,9 +427,7 @@
       tag.className = 'nametag';
       tag.textContent = p.nick;
       tag.title = p.nick;
-      const score = document.createElement('span');
-      score.className = 'seat-score';
-      desk.append(order, tag, score);
+      desk.append(order, tag);
       seat.appendChild(desk);
 
       const badge = document.createElement('span');
@@ -485,17 +478,15 @@
         if (!p.el || !p.el.isConnected) return;
         p.el.classList.remove('myturn', 'nextturn');
         p.el.querySelector('.turn-badge').classList.add('hidden');
-        p.el.querySelector('.seat-score').textContent = p.score ? `★${p.score}` : '';
       });
       return;
     }
     const inGame = G.phase === 'playing' || G.phase === 'paused';
     const current = inGame && G.turn === 'viewers' ? G.currentViewer : null;
     const upcoming = inGame ? pickNextViewer(G.turn === 'viewers' ? G.lastViewerSeq : G.lastViewerSeq) : list[0];
-    list.forEach((p, idx) => {
+    list.forEach((p) => {
       if (!p.el || !p.el.isConnected) return;
-      p.el.querySelector('.order-num').textContent = idx + 1;
-      p.el.querySelector('.seat-score').textContent = p.score ? `★${p.score}` : '';
+      p.el.querySelector('.order-num').textContent = p.seat + 1; // 자리 번호 = 순서
       const isCur = p.id === current;
       const isNext = !isCur && upcoming && p.id === upcoming.id && G.phase !== 'idle' && G.phase !== 'ended';
       p.el.classList.toggle('myturn', isCur);
@@ -1324,7 +1315,7 @@
       if (body === '퇴장' || body === '나가기') { removePlayer(msg.id); return; }
       const p = getPlayer(msg.id, msg.nick);
       showInSeat(p);
-      if (['참여', '참가', '입장', '대기'].includes(body)) { setBubble(p, '참여!', 'ok'); return; }
+      if (['참여', '참가', '입장', '대기'].includes(body)) return;
       if (G.phase === 'playing' && G.turn === 'viewers') {
         setBubble(p, word);
         viewerAttempt(p, word);
@@ -1341,7 +1332,7 @@
 
     const p = getPlayer(msg.id, msg.nick);
     if (body === '참여' || body === '참가' || body === '입장') {
-      if (joinSeat(p) === 'seated') setBubble(p, '참여!', 'ok', `${seatedPlayers().indexOf(p) + 1}번째 순서`);
+      joinSeat(p);
       return;
     }
     if (body === '대기') {
@@ -1560,7 +1551,7 @@
          <li>시청자 차례에 <b class="kbd">${pf}단어</b> 를 입력!</li>
          <li><b>가장 먼저</b> 맞힌 사람이 정답</li>`
       : `<li><b class="kbd">${pf}참여</b> 로 자리에 앉아요 (최대 ${MAX_SEATS}명)</li>
-         <li>스트리머가 시작하면 <b>앉은 순서대로</b> 차례가 와요</li>
+         <li>스트리머가 시작하면 <b>자리 번호 순서대로</b> 차례가 와요</li>
          <li>내 차례에 <b class="kbd">${pf}단어</b> 를 입력!</li>`;
     $('howtoExtra').classList.toggle('hidden', isUnlimited());
   }
