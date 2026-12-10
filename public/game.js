@@ -13,7 +13,8 @@
     viewerLives: 3,
     viewerStartTime: 15,
     viewerMinTime: 8,
-    viewerTimeDecrease: 0.5,
+    viewerTimeDecrease: 2,
+    defaultsVersion: 2, // 기본값을 바꿀 때 올림 (loadSettings 참고)
     streamerTimeMultiplier: 2,
     maxSeats: 8,
     mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 5개)
@@ -26,7 +27,7 @@
     banHanbang: true,
     announce: false,
     avatarStyle: 'human',
-    avatarGender: 'random', // random / m(남자만) / f(여자만) / crow(까마귀)
+    avatarGender: 'crow', // random / m(남자만) / f(여자만) / crow(까마귀)
     volume: 0.5,
     bubbleSeconds: 5,
     showTestPanel: true,
@@ -37,7 +38,13 @@
 
   function loadSettings() {
     try {
-      return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      // 기본값이 바뀐 항목은 예전에 저장한 설정에도 한 번 새 기본값을 적용
+      if ((saved.defaultsVersion || 1) < 2) {
+        delete saved.viewerTimeDecrease; // 0.5초 → 2초
+        delete saved.avatarGender; // 랜덤 → 까마귀
+      }
+      return { ...DEFAULTS, ...saved, defaultsVersion: 2 };
     } catch {
       return { ...DEFAULTS };
     }
