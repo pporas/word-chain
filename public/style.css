@@ -673,3 +673,7 @@ fieldset label.check { justify-content: flex-start; }
 .streamer-input.my-turn input { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255, 107, 139, .18); }
 
 .avatar.mannequin .av-head::before { display: none; }
+
+/* 사전 확인 중: 시계가 멈춘 걸 보여줌 */
+body.checking #timerNum::after { content: ' 확인 중'; font-size: .55em; opacity: .7; }
+body.checking .timer-fill { opacity: .55; }

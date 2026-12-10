@@ -789,6 +789,35 @@
     if (hanbangOn()) startChars(word).forEach((c) => nextLookup(c));
   }
 
+  /* 사전 확인하는 동안은 시계를 멈춘다 (확인 시간 때문에 시간 초과되지 않게).
+   * 한 턴에 멈출 수 있는 시간은 FREEZE_BUDGET 까지 (틀린 단어를 연달아 쳐서 시간을 버는 것 방지) */
+  const FREEZE_BUDGET = 5000;
+  function freezeCredit() {
+    if (!G.frozen) return 0;
+    return Math.min(performance.now() - G.freezeAt, Math.max(0, FREEZE_BUDGET - G.frozenUsed));
+  }
+  function freezeClock() {
+    if (G.phase !== 'playing' && G.phase !== 'paused') return () => {};
+    const tid = G.turnId;
+    if (!G.frozen) G.freezeAt = performance.now();
+    G.frozen = (G.frozen || 0) + 1;
+    let done = false;
+    return () => {
+      if (done || G.turnId !== tid || !G.frozen) return;
+      done = true;
+      if (G.frozen === 1 && G.phase === 'playing') {
+        const c = freezeCredit();
+        G.frozenUsed += c;
+        G.deadline += c;
+      }
+      G.frozen--;
+    };
+  }
+  async function checkWord(word) {
+    const unfreeze = freezeClock();
+    try { return await validate(word); } finally { unfreeze(); }
+  }
+
   async function validate(word) {
     if (!/^[가-힣]+$/.test(word)) return { ok: false, reason: '한글 단어만 가능' };
     if (word.length < S.minWordLength) return { ok: false, reason: `${S.minWordLength}글자 이상` };
@@ -946,6 +975,8 @@
     const sec = side === 'viewers' ? viewerTime() : streamerTime();
     G.duration = sec * 1000;
     G.deadline = performance.now() + G.duration;
+    G.frozen = 0;
+    G.frozenUsed = 0;
     G.lastTickSec = null;
     renderTurn();
     renderBoard();
@@ -1069,10 +1100,13 @@
     }
     if (G.phase === 'playing') {
       G.phase = 'paused';
-      G.pausedRemaining = Math.max(0, G.deadline - performance.now());
+      const c = freezeCredit();
+      G.frozenUsed = (G.frozenUsed || 0) + c;
+      G.pausedRemaining = Math.max(0, G.deadline + c - performance.now());
     } else if (G.phase === 'paused') {
       G.phase = 'playing';
       G.deadline = performance.now() + G.pausedRemaining;
+      if (G.frozen) G.freezeAt = performance.now();
     }
     renderTurn();
   }
@@ -1150,8 +1184,10 @@
     num.classList.toggle('danger', remaining < 3000 && remaining > 0);
   }
   function loop() {
+    document.body.classList.toggle('checking', G.phase === 'playing' && !!G.frozen
+      && freezeCredit() < FREEZE_BUDGET - (G.frozenUsed || 0));
     if (G.phase === 'playing' && G.turn) {
-      const remaining = G.deadline - performance.now();
+      const remaining = G.deadline + freezeCredit() - performance.now();
       updateTimerUI(remaining, G.duration);
       const sec = Math.ceil(remaining / 1000);
       if (sec <= 3 && sec > 0 && sec !== G.lastTickSec) { G.lastTickSec = sec; sfx.tick(); }
@@ -1178,7 +1214,7 @@
         setBubble(p, word, 'ignored', late);
         return;
       }
-      const r = await validate(word);
+      const r = await checkWord(word);
       if (!stillMine()) {
         setBubble(p, word, 'ignored', late);
         return;
@@ -1205,7 +1241,7 @@
     const tid = G.turnId;
     streamerBusy = true;
     try {
-      const r = await validate(word);
+      const r = await checkWord(word);
       if (G.turn !== 'streamer' || G.turnId !== tid) return;
       if (!r.ok) {
         teacherSay(word, 'bad', r.reason);
