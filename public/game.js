@@ -469,6 +469,9 @@
     seatsEl.style.transform = scale < 1 ? `scale(${scale.toFixed(3)})` : '';
   }
   window.addEventListener('resize', () => fitSeats());
+  // 글꼴을 다 받거나 화면 배치가 바뀌어 교실 바닥 크기가 달라지면 다시 맞춤 (처음 화면과 앉은 뒤 크기가 다르지 않게)
+  if (window.ResizeObserver) new ResizeObserver(() => fitSeats()).observe(seatsEl.parentElement);
+  if (document.fonts) document.fonts.ready.then(() => fitSeats());
 
   /** 순번 · 현재 차례 · 다음 차례 표시 */
   function updateTurnMarks() {

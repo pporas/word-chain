@@ -289,11 +289,13 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   gap: 54px 18px;
   padding-top: 50px;
+  padding-bottom: 36px; /* 아래 '내 차례' 표식 자리까지 미리 잡아서, 사람이 앉든 말든 크기가 같게 */
 }
 .seat {
   position: relative;
   display: flex; flex-direction: column; align-items: center;
-  min-height: 130px;
+  justify-content: flex-end; /* 책상은 항상 맨 아래 같은 높이에 */
+  height: 130px;
 }
 @keyframes seatIn { from { transform: translateY(12px); opacity: 0; } }
 .seat .avatar { z-index: 1; margin-bottom: -10px; }
@@ -324,7 +326,7 @@ h1, h2, .btn, .turn-pill, .board-word, .board-next, .vs, .timer-num, .nametag, .
 .seat.winner .avatar { animation: cheer .6s ease; }
 @keyframes cheer { 30% { transform: translateY(-16px) rotate(-6deg); } 60% { transform: translateY(-6px) rotate(6deg); } }
 .seat.empty .chair {
-  width: 70px; height: 64px; border-radius: 12px 12px 4px 4px; margin-bottom: -10px;
+  box-sizing: border-box; width: 70px; height: 78px; border-radius: 12px 12px 4px 4px; margin-bottom: -10px;
   border: 4px dashed #d9b98a; background: rgba(255,255,255,.25);
 }
 .seat.empty .nametag { background: transparent; color: #a98b62; }
