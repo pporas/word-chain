@@ -663,7 +663,8 @@ fieldset label.check { justify-content: flex-start; }
 @keyframes jumpT { 0%, 100% { transform: scale(1.15); } 40% { transform: scale(1.15) translateY(-10px); } }
 @keyframes shakeT { 0%, 100% { transform: scale(1.15); } 25% { transform: scale(1.15) rotate(-8deg); } 75% { transform: scale(1.15) rotate(8deg); } }
 /* 귀·장식이 말풍선에 가리지 않게 조금 위로 */
-.seat .bubble { bottom: calc(100% + 10px); }
+/* 말풍선: 머리 바로 위가 아니라 자리 높이의 7%쯤 띄워서 (책상 40 + 캐릭터 78 - 겹침 10 = 머리 108px, +9px) */
+.seat .bubble { bottom: 117px; }
 .seats { gap: 50px 18px; padding-top: 50px; justify-content: center; transform-origin: top center; }
 .seats.unlimited .order-num { display: none; }
 
