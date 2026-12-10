@@ -10,11 +10,11 @@
    * ======================================================= */
   const DEFAULTS = {
     streamerLives: 3,
-    viewerLives: 3,
+    viewerLives: 1,
     viewerStartTime: 15,
     viewerMinTime: 8,
     viewerTimeDecrease: 2,
-    defaultsVersion: 2, // 기본값을 바꿀 때 올림 (loadSettings 참고)
+    defaultsVersion: 3, // 기본값을 바꿀 때 올림 (loadSettings 참고)
     streamerTimeMultiplier: 2,
     maxSeats: 8,
     mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 5개)
@@ -44,7 +44,8 @@
         delete saved.viewerTimeDecrease; // 0.5초 → 2초
         delete saved.avatarGender; // 랜덤 → 까마귀
       }
-      return { ...DEFAULTS, ...saved, defaultsVersion: 2 };
+      if ((saved.defaultsVersion || 1) < 3) delete saved.viewerLives; // 시청자 목숨 3 → 1
+      return { ...DEFAULTS, ...saved, defaultsVersion: 3 };
     } catch {
       return { ...DEFAULTS };
     }
@@ -333,6 +334,14 @@
   /** !참여 : 빈자리가 있으면 착석, 없으면 대기열 */
   function joinSeat(p) {
     if (p.seat != null) return 'seated';
+    const running = ['countdown', 'playing', 'paused'].includes(G.phase) && !G.waitingForViewer;
+    // 게임 도중: 대기열에 있던 사람은 그대로 대기, 착석 순서 모드에선 줄이 있으면 새로 온 사람도 줄 뒤로
+    if (running && (waiting.includes(p.id) || (!isGrow() && waiting.length))) {
+      if (!waiting.includes(p.id)) waiting.push(p.id);
+      renderWaiting();
+      toast(`🚶 게임 중이라 ${p.nick} 님은 대기열 ${waiting.indexOf(p.id) + 1}번 · 게임이 끝나면 앉아요`, 'info');
+      return 'waiting';
+    }
     const free = freeSeat();
     if (free >= 0) {
       sitDown(p, free);
@@ -384,7 +393,10 @@
   /** 빈자리를 대기열 앞사람부터 채움 (except: 방금 대기열로 간 사람은 제외) */
   function fillSeatsFromWaiting(except, gameOver = false) {
     if (isUnlimited()) return;
-    if (isGrow() && !gameOver) return; // 무제한 모드: 대기열은 게임이 끝날 때 한꺼번에 앉음
+    // 대기열은 게임 도중에는 들어오지 않고, 게임이 끝날 때 앉음
+    // (단, 게임 중에 앉은 시청자가 한 명도 없어 멈춰 있으면 바로 채움)
+    const running = ['countdown', 'playing', 'paused'].includes(G.phase) && !G.waitingForViewer;
+    if (!gameOver && (isGrow() || running)) return;
     let free;
     let i = 0;
     while (i < waiting.length) {
@@ -1074,6 +1086,7 @@
         G.pausedRemaining = 0;
         renderTurn();
         toast(`🪑 앉은 시청자가 없어요 · ${S.prefix}참여 를 기다리는 중`, 'info');
+        if (waiting.length) { fillSeatsFromWaiting(); renderSeats(); renderWaiting(); } // 대기열이 있으면 바로 채워서 계속
         return;
       }
       G.currentViewer = viewer.id;
