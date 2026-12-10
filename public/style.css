@@ -680,3 +680,11 @@ fieldset label.check { justify-content: flex-start; }
 /* 사전 확인 중: 시계가 멈춘 걸 보여줌 */
 body.checking #timerNum::after { content: ' 확인 중'; font-size: .55em; opacity: .7; }
 body.checking .timer-fill { opacity: .55; }
+
+/* 까마귀 모드 */
+.avatar.crow { width: 84px; height: 80px; display: flex; align-items: flex-end; justify-content: center; }
+.avatar.crow img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; pointer-events: none; user-select: none; }
+.avatar.crow img.flip { transform: scaleX(-1); }
+.avatar.crow.happy { animation: jump .5s ease; }
+.avatar.crow.oops { animation: shakeHead .45s ease; }
+.crow-mode .desk .hand { display: none; }

@@ -26,7 +26,7 @@
     banHanbang: true,
     announce: false,
     avatarStyle: 'human',
-    avatarGender: 'random', // random / m(남자만) / f(여자만)
+    avatarGender: 'random', // random / m(남자만) / f(여자만) / crow(까마귀)
     volume: 0.5,
     bubbleSeconds: 5,
     showTestPanel: true,
@@ -199,8 +199,21 @@
       mannequin: ((h >>> 15) & 1) === 1,
     };
   }
-  function buildAvatar(look, extraClass = '') {
+  /** 까마귀 모드: 사람 대신 까마귀 그림 (스트리머 검정 · 시청자 흰색) */
+  function isCrow() { return S.avatarGender === 'crow'; }
+  function buildAvatar(look, extraClass = '', role = 'viewer') {
     const a = document.createElement('div');
+    if (isCrow()) {
+      a.className = `avatar crow ${extraClass}`;
+      const img = document.createElement('img');
+      img.src = role === 'streamer' ? 'img/crow-black.png?v=1' : 'img/crow-white.png?v=1';
+      img.alt = '';
+      img.draggable = false;
+      // 시청자마다 보는 방향을 조금씩 다르게
+      if (role !== 'streamer' && (look.blink || 0) * 10 % 2 >= 1) img.classList.add('flip');
+      a.appendChild(img);
+      return a;
+    }
     const isMannequin = S.avatarStyle === 'mannequin' || (S.avatarStyle === 'mix' && look.mannequin);
     const style = isMannequin ? 'none' : look.style;
     const acc = isMannequin ? 'none' : (look.acc || 'none');
@@ -612,7 +625,7 @@
     const base = me ? lookFor(me.channelId || me.channelName) : lookFor('streamer');
     const look = { ...base, shirt: '#ff6b8b', mannequin: false };
     const old = $('streamerAvatar');
-    if (old) old.replaceWith(Object.assign(buildAvatar(look), { id: 'streamerAvatar' }));
+    if (old) old.replaceWith(Object.assign(buildAvatar(look, '', 'streamer'), { id: 'streamerAvatar' }));
   }
   function teacherSay(text, cls = '', sub = '') { setBubble(teacher, text, cls, sub); }
   refreshTeacherAvatar();
@@ -1575,6 +1588,7 @@
   }
 
   function applySettings() {
+    document.body.classList.toggle('crow-mode', isCrow());
     ensureLists().then(renderListStatus);
     renderListStatus();
     $('testPanel').classList.toggle('hidden', !S.showTestPanel);
