@@ -22,6 +22,7 @@
     prefix: '!',
     dueum: true,
     useDict: true,
+    dictScope: 'std', // 사전 범위: std 표준국어대사전 / urim 우리말샘 / all 우리말샘+방언·북한어·옛말
     banHanbang: true,
     announce: false,
     avatarStyle: 'human',
@@ -737,26 +738,53 @@
       .then((j) => ({ exists: j.exists ?? null, error: j.error || null }))
       .catch((e) => ({ exists: null, error: String(e && e.message || e) }));
   }
-  /* 표준국어대사전 명사 전체 목록 (data/words.txt). 받아오면 서버에 묻지 않고 바로 판정 */
-  let wordList = null; // Set
-  const firstMax = new Map(); // 첫 글자 → 그 글자로 시작하는 가장 긴 단어 길이 (한방 단어 판정용)
-  fetch('data/words.txt?v=1')
-    .then((r) => (r.ok ? r.text() : null))
-    .then((t) => {
-      if (!t) return;
-      const list = t.split('\n').filter(Boolean);
-      if (list.length < 100000) return; // 파일이 잘못 왔으면 쓰지 않음
-      for (const w of list) if ((firstMax.get(w[0]) || 0) < w.length) firstMax.set(w[0], w.length);
-      wordList = new Set(list);
-      dictAvailable = true;
-      $('dictState').textContent = '';
-      $('serverStatus').textContent += ` · 단어 목록 ✅ (${list.length.toLocaleString()}개)`;
-    })
-    .catch(() => {});
+  /* 사전 단어 목록. 받아오면 서버에 묻지 않고 바로 판정
+   *  std   : 표준국어대사전 명사 (data/words.txt)
+   *  urim  : 우리말샘에만 있는 명사 (방언·북한어·옛말 제외)
+   *  extra : 우리말샘의 방언·북한어·옛말 명사 */
+  const LIST_FILES = { std: 'data/words.txt?v=1', urim: 'data/words-urim.txt?v=1', extra: 'data/words-urim-extra.txt?v=1' };
+  const SCOPE_LISTS = { std: ['std'], urim: ['std', 'urim'], all: ['std', 'urim', 'extra'] };
+  const SCOPE_NAMES = { std: '표준국어대사전', urim: '우리말샘', all: '우리말샘 + 방언·북한어·옛말' };
+  const lists = {}; // 이름 → { set, firstMax } (firstMax: 첫 글자 → 그 글자로 시작하는 가장 긴 단어 길이)
+  const listLoading = {};
+  function loadList(name) {
+    if (!listLoading[name]) {
+      listLoading[name] = fetch(LIST_FILES[name])
+        .then((r) => (r.ok ? r.text() : null))
+        .then((t) => {
+          const words = t ? t.split('\n').filter(Boolean) : [];
+          if (words.length < 50000) throw new Error('목록 파일 이상'); // 잘못 받은 파일은 쓰지 않음
+          const firstMax = new Map();
+          for (const w of words) if ((firstMax.get(w[0]) || 0) < w.length) firstMax.set(w[0], w.length);
+          lists[name] = { set: new Set(words), firstMax };
+          if (name === 'std') { dictAvailable = true; $('dictState').textContent = ''; }
+          renderListStatus();
+        })
+        .catch(() => { delete listLoading[name]; });
+    }
+    return listLoading[name];
+  }
+  function scopeLists() { return SCOPE_LISTS[S.dictScope] || SCOPE_LISTS.std; }
+  /** 지금 사전 범위의 목록이 모두 준비됐는지 */
+  function listsReady() { return scopeLists().every((n) => lists[n]); }
+  function ensureLists() { return Promise.all(scopeLists().map(loadList)); }
+  function scopeCount() { return scopeLists().reduce((a, n) => a + (lists[n] ? lists[n].set.size : 0), 0); }
+  function renderListStatus() {
+    const el = $('listState');
+    if (!el) return;
+    el.textContent = listsReady()
+      ? `${SCOPE_NAMES[S.dictScope] || SCOPE_NAMES.std} ✅ ${scopeCount().toLocaleString()}개`
+      : '단어 목록 받는 중…';
+  }
+  loadList('std');
 
   function dictLookup(word) {
     if (!dictOn() || !dictAvailable) return Promise.resolve({ exists: null, error: null });
-    if (wordList) return Promise.resolve({ exists: wordList.has(word), error: null });
+    if (lists.std) {
+      const check = () => ({ exists: scopeLists().some((n) => lists[n] && lists[n].set.has(word)), error: null });
+      if (listsReady() || lists.std.set.has(word)) return Promise.resolve(check());
+      return ensureLists().then(check); // 넓은 범위 목록을 아직 받는 중이면 기다렸다가 판정
+    }
     const saved = store[`w:${word}`];
     if (saved !== undefined) return Promise.resolve({ exists: saved, error: null });
     if (!dictCache.has(word)) {
@@ -773,7 +801,11 @@
   /** 그 글자로 시작하는 단어가 사전에 있는지 (한방 단어 판정) */
   const nextCache = new Map();
   function nextLookup(ch) {
-    if (wordList) return Promise.resolve({ possible: (firstMax.get(ch) || 0) >= S.minWordLength, error: null });
+    if (lists.std) {
+      const check = () => ({ possible: scopeLists().some((n) => lists[n] && (lists[n].firstMax.get(ch) || 0) >= S.minWordLength), error: null });
+      if (listsReady() || (lists.std.firstMax.get(ch) || 0) >= S.minWordLength) return Promise.resolve(check());
+      return ensureLists().then(check);
+    }
     const key = `${ch}/${S.minWordLength}`;
     const saved = store[`n:${key}`];
     if (saved !== undefined) return Promise.resolve({ possible: saved, error: null });
@@ -1382,7 +1414,6 @@
       return;
     } finally {
       $('dictState').textContent = dictAvailable ? '' : '(STDICT_KEY 없음)';
-      if (wordList) $('serverStatus').textContent += ` · 단어 목록 ✅ (${wordList.size.toLocaleString()}개)`;
     }
 
     const r = await fetch('/api/me', { cache: 'no-store' }).catch(() => null);
@@ -1487,7 +1518,7 @@
   const NUM_KEYS = ['streamerLives', 'viewerLives', 'viewerStartTime', 'viewerMinTime', 'viewerTimeDecrease',
     'streamerTimeMultiplier', 'maxSeats', 'minWordLength', 'volume', 'bubbleSeconds'];
   const BOOL_KEYS = ['dueum', 'useDict', 'banHanbang', 'announce', 'showTestPanel', 'showWaitingPanel'];
-  const STR_KEYS = ['mode', 'avatarGender', 'firstTurn', 'prefix', 'avatarStyle'];
+  const STR_KEYS = ['dictScope', 'mode', 'avatarGender', 'firstTurn', 'prefix', 'avatarStyle'];
 
   function fillForm(src) {
     NUM_KEYS.forEach((k) => { if (form.elements[k]) form.elements[k].value = src[k]; });
@@ -1535,6 +1566,8 @@
   }
 
   function applySettings() {
+    ensureLists().then(renderListStatus);
+    renderListStatus();
     $('testPanel').classList.toggle('hidden', !S.showTestPanel);
     document.querySelector('.waiting-panel').classList.toggle('hidden', !S.showWaitingPanel || isUnlimited());
     if (isUnlimited()) { waiting.length = 0; renderWaiting(); }

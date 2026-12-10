@@ -188,7 +188,15 @@
           <label>최소 글자 수 <input type="number" name="minWordLength" min="1" max="10"></label>
           <label>채팅 명령어 접두사 <input type="text" name="prefix" maxlength="2"></label>
           <label class="check"><input type="checkbox" name="dueum"> 두음법칙 허용 (력→역, 녀→여, 라→나)</label>
-          <label class="check"><input type="checkbox" name="useDict"> 사전에 등재된 단어만 인정 (표준국어대사전 명사) <span class="muted small" id="dictState"></span></label>
+          <label class="check"><input type="checkbox" name="useDict"> 사전에 등재된 단어만 인정 (명사만) <span class="muted small" id="dictState"></span></label>
+          <label>사전 범위
+            <select name="dictScope">
+              <option value="std">표준국어대사전 (약 21만 개)</option>
+              <option value="urim">우리말샘 포함 (약 34만 개 · 신조어·전문어)</option>
+              <option value="all">우리말샘 + 방언·북한어·옛말 (약 44만 개)</option>
+            </select>
+          </label>
+          <p class="muted small">사전 단어 목록: <span id="listState">-</span></p>
           <label class="check"><input type="checkbox" name="banHanbang"> 한방 단어 금지 (끝 글자로 이을 단어가 없는 말)</label>
           <label class="check"><input type="checkbox" name="announce"> 치지직 채팅으로 차례 안내 보내기</label>
         </fieldset>
@@ -245,6 +253,6 @@
   </div>
 
   <script src="vendor/socket.io-2.0.3.js"></script>
-  <script src="game.js?v=12"></script>
+  <script src="game.js?v=13"></script>
 </body>
 </html>
