@@ -48,7 +48,9 @@ Cloudflare Workers(정적 파일 + 로그인 서버)에 올려서 사용합니�
    - 로컬 테스트용: `http://localhost:8787/auth/callback`
 4. Client ID와 Client Secret을 복사해 둡니다.
 
-### 2. 표준국어대사전 API 키 (사전에 없는 단어를 막으려면 필요)
+### 2. 표준국어대사전 API 키 (선택)
+사전 검사는 `public/data/words.txt`(표준국어대사전 전체 내려받기 자료에서 명사만 뽑은 목록)로 바로 합니다.
+목록을 받지 못했을 때만 아래 API 키로 사전 서버에 물어봅니다.
 1. <https://kdict.korean.go.kr/standard/openapi/openApiInfo.do> 에서 오픈 API 키(32자리)를 신청합니다. 예전 주소 stdict.korean.go.kr 은 여기로 옮겨졌습니다.
 2. Cloudflare Worker의 **Settings → Variables and Secrets**에 `STDICT_KEY`를 Secret으로 넣습니다.
 3. 게임 화면 ⚙ 설정 맨 아래 **서버 상태**에 `사전 키 ✅`가 나오면 정상입니다. 키가 틀리면 `사전 키 오류: 020 Unregistered key`처럼 이유가 나옵니다.
@@ -103,7 +105,7 @@ npm run dev                      # http://localhost:8787
 public/               정적 화면 (Workers Static Assets)
   index.html, style.css, game.js
   _headers                    보안 헤더 · 캐시 정책
-  data/hanbang.json           한방 단어 판정표 (자주 쓰는 한글 2350자)
+  data/words.txt              표준국어대사전 명사 전체 목록 (21만여 개) · 사전 등재·한방 단어를 바로 판정
   vendor/socket.io-2.0.3.js   치지직 세션이 지원하는 socket.io 클라이언트 (1.0~2.0.3)
 src/worker.js         OAuth 로그인 · 토큰 갱신 · API 프록시 · 사전 검사(/api/dict, /api/next)
 wrangler.toml         Cloudflare 설정

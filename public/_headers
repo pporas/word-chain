@@ -19,3 +19,7 @@
 
 /vendor/*
   Cache-Control: public, max-age=31536000, immutable
+
+# 사전 단어 목록 (주소에 ?v= 를 붙여 바꿀 때마다 새로 받음)
+/data/*
+  Cache-Control: public, max-age=604800

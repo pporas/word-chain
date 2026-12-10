@@ -737,8 +737,26 @@
       .then((j) => ({ exists: j.exists ?? null, error: j.error || null }))
       .catch((e) => ({ exists: null, error: String(e && e.message || e) }));
   }
+  /* 표준국어대사전 명사 전체 목록 (data/words.txt). 받아오면 서버에 묻지 않고 바로 판정 */
+  let wordList = null; // Set
+  const firstMax = new Map(); // 첫 글자 → 그 글자로 시작하는 가장 긴 단어 길이 (한방 단어 판정용)
+  fetch('data/words.txt?v=1')
+    .then((r) => (r.ok ? r.text() : null))
+    .then((t) => {
+      if (!t) return;
+      const list = t.split('\n').filter(Boolean);
+      if (list.length < 100000) return; // 파일이 잘못 왔으면 쓰지 않음
+      for (const w of list) if ((firstMax.get(w[0]) || 0) < w.length) firstMax.set(w[0], w.length);
+      wordList = new Set(list);
+      dictAvailable = true;
+      $('dictState').textContent = '';
+      $('serverStatus').textContent += ` · 단어 목록 ✅ (${list.length.toLocaleString()}개)`;
+    })
+    .catch(() => {});
+
   function dictLookup(word) {
     if (!dictOn() || !dictAvailable) return Promise.resolve({ exists: null, error: null });
+    if (wordList) return Promise.resolve({ exists: wordList.has(word), error: null });
     const saved = store[`w:${word}`];
     if (saved !== undefined) return Promise.resolve({ exists: saved, error: null });
     if (!dictCache.has(word)) {
@@ -753,17 +771,9 @@
   }
 
   /** 그 글자로 시작하는 단어가 사전에 있는지 (한방 단어 판정) */
-  // 자주 쓰는 한글 2350자는 미리 조사한 표(data/hanbang.json)로 바로 판정
-  let hanbangTable = null; // { min, checked: Set, none: Set }
-  fetch('data/hanbang.json?v=1')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((t) => { if (t) hanbangTable = { min: t.min, checked: new Set(t.checked), none: new Set(t.none) }; })
-    .catch(() => {});
   const nextCache = new Map();
   function nextLookup(ch) {
-    if (hanbangTable && hanbangTable.min === S.minWordLength && hanbangTable.checked.has(ch)) {
-      return Promise.resolve({ possible: !hanbangTable.none.has(ch), error: null });
-    }
+    if (wordList) return Promise.resolve({ possible: (firstMax.get(ch) || 0) >= S.minWordLength, error: null });
     const key = `${ch}/${S.minWordLength}`;
     const saved = store[`n:${key}`];
     if (saved !== undefined) return Promise.resolve({ possible: saved, error: null });
@@ -1354,7 +1364,7 @@
       if (!res.ok) throw new Error('no server');
       const cfg = await res.json();
       serverOk = true;
-      dictAvailable = !!cfg.dict;
+      dictAvailable = dictAvailable || !!cfg.dict;
       $('redirectShow').textContent = cfg.redirectUri || '-';
       $('serverStatus').textContent = `${cfg.login ? '치지직 키 ✅' : `치지직 키 없음: ${(cfg.missing || []).join(', ')}`}` +
         ` · 사전 키 ${cfg.dict ? '확인 중…' : '없음 (STDICT_KEY)'}`;
@@ -1372,6 +1382,7 @@
       return;
     } finally {
       $('dictState').textContent = dictAvailable ? '' : '(STDICT_KEY 없음)';
+      if (wordList) $('serverStatus').textContent += ` · 단어 목록 ✅ (${wordList.size.toLocaleString()}개)`;
     }
 
     const r = await fetch('/api/me', { cache: 'no-store' }).catch(() => null);
