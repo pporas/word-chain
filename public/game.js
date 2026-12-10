@@ -14,9 +14,9 @@
     viewerStartTime: 15,
     viewerMinTime: 8,
     viewerTimeDecrease: 2,
-    defaultsVersion: 4, // 기본값을 바꿀 때 올림 (loadSettings 참고)
+    defaultsVersion: 5, // 기본값을 바꿀 때 올림 (loadSettings 참고)
     streamerTimeMultiplier: 2,
-    maxSeats: 8,
+    maxSeats: 5,
     mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 5개)
     firstTurn: 'streamer',
     minWordLength: 2,
@@ -45,7 +45,8 @@
         delete saved.avatarGender; // 랜덤 → 까마귀
       }
       if ((saved.defaultsVersion || 1) < 4) delete saved.viewerLives; // 시청자 목숨 기본 3
-      return { ...DEFAULTS, ...saved, defaultsVersion: 4 };
+      if ((saved.defaultsVersion || 1) < 5) delete saved.maxSeats; // 방 기본 좌석 8 → 5
+      return { ...DEFAULTS, ...saved, defaultsVersion: 5 };
     } catch {
       return { ...DEFAULTS };
     }
