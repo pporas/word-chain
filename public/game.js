@@ -625,7 +625,6 @@
     $('startBtn').textContent = G.phase === 'idle' || G.phase === 'ended' ? '▶ 게임 시작' : '■ 그만하기';
     $('pauseBtn').disabled = !(G.phase === 'playing' || G.phase === 'paused');
     $('pauseBtn').textContent = G.phase === 'paused' ? '▶ 계속하기' : '⏸ 일시정지';
-    $('skipBtn').disabled = false; // 새 제시어는 언제든지
   }
 
   /* 단어장 */
@@ -963,8 +962,7 @@
     if (G.phase !== 'countdown') return;
     sfx.start();
     G.phase = 'playing';
-    putStarter(G.customStarter);
-    G.customStarter = null;
+    putStarter();
     startTurn(S.firstTurn);
   }
 
@@ -1145,54 +1143,6 @@
       if (G.frozen) G.freezeAt = performance.now();
     }
     renderTurn();
-  }
-
-  /** 새 제시어: 게임 전·중 언제든지. 직접 입력하거나 비우면 랜덤 */
-  async function skipWord() {
-    const running = G.phase === 'playing' || G.phase === 'paused';
-    const wasPlaying = G.phase === 'playing';
-    if (wasPlaying) togglePause(); // 고르는 동안 시간 멈춤
-    const value = await ask({
-      title: '새 제시어',
-      message: running ? '지금 차례를 새 제시어로 다시 시작해요. 비워두면 랜덤으로 골라요.' : '다음 게임을 이 단어로 시작해요. 비워두면 랜덤으로 골라요.',
-      okText: '바꾸기',
-      cancelText: '취소',
-      input: { placeholder: '예: 사과 (비우면 랜덤)' },
-    });
-    const resume = () => { if (wasPlaying && G.phase === 'paused' && !G.waitingForViewer) togglePause(); };
-    if (value === null) { resume(); return; }
-    const word = value.trim().replace(/^!/, '');
-    if (word && !/^[가-힣]{2,20}$/.test(word)) {
-      toast('제시어는 한글 2글자 이상이어야 해요', 'bad');
-      resume();
-      return;
-    }
-    if (!running) { // 게임 전·카운트다운
-      G.customStarter = word || null;
-      toast(word ? `📌 다음 게임 제시어: ${word}` : '📌 다음 게임 제시어: 랜덤', 'info');
-      return;
-    }
-    toast(`↻ 새 제시어${word ? `: ${word}` : '!'}`, 'info');
-    const side = G.turn;
-    G.turnId++;
-    putStarter(word || null);
-    if (side) { // 같은 쪽 차례를 처음부터 다시
-      G.turn = null;
-      G.totalTurns--;
-      if (side === 'viewers') {
-        G.viewerTurnIdx--;
-        if (!isUnlimited() && G.currentViewer) { // 같은 시청자에게 다시
-          const cur = players.get(G.currentViewer);
-          if (cur) G.lastViewerSeq = cur.joinSeq - 0.5;
-        }
-      }
-      const keepPaused = G.phase === 'paused' && !wasPlaying;
-      G.phase = 'playing';
-      startTurn(side);
-      if (keepPaused) { G.phase = 'paused'; G.pausedRemaining = G.duration; renderTurn(); }
-    } else {
-      resume();
-    }
   }
 
   /** 단어장(입력 기록) 초기화: 이미 나온 단어도 다시 쓸 수 있게 됨 */
@@ -1620,7 +1570,6 @@
     else if (wasPlaying && G.phase === 'paused') togglePause();
   });
   $('pauseBtn').addEventListener('click', togglePause);
-  $('skipBtn').addEventListener('click', skipWord);
   $('againBtn').addEventListener('click', startGame);
   $('askOk').addEventListener('click', () => closeAsk(true));
   $('askCancel').addEventListener('click', () => closeAsk(false));
