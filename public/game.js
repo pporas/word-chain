@@ -10,11 +10,11 @@
    * ======================================================= */
   const DEFAULTS = {
     streamerLives: 3,
-    viewerLives: 1,
+    viewerLives: 3,
     viewerStartTime: 15,
     viewerMinTime: 8,
     viewerTimeDecrease: 2,
-    defaultsVersion: 3, // 기본값을 바꿀 때 올림 (loadSettings 참고)
+    defaultsVersion: 4, // 기본값을 바꿀 때 올림 (loadSettings 참고)
     streamerTimeMultiplier: 2,
     maxSeats: 8,
     mode: 'seats', // seats: 착석 순서(최대 10명) / unlimited: 누구나 참여(의자 5개)
@@ -44,8 +44,8 @@
         delete saved.viewerTimeDecrease; // 0.5초 → 2초
         delete saved.avatarGender; // 랜덤 → 까마귀
       }
-      if ((saved.defaultsVersion || 1) < 3) delete saved.viewerLives; // 시청자 목숨 3 → 1
-      return { ...DEFAULTS, ...saved, defaultsVersion: 3 };
+      if ((saved.defaultsVersion || 1) < 4) delete saved.viewerLives; // 시청자 목숨 기본 3
+      return { ...DEFAULTS, ...saved, defaultsVersion: 4 };
     } catch {
       return { ...DEFAULTS };
     }
