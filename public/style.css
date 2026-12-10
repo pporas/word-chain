@@ -687,3 +687,7 @@ body.checking .timer-fill { opacity: .55; }
 .avatar.crow.happy { animation: jump .5s ease; }
 .avatar.crow.oops { animation: shakeHead .45s ease; }
 .crow-mode .desk .hand { display: none; }
+/* 까마귀 모드: 책상·교탁에 몸이 반쯤 가려지게 30%(약 24px) 더 내려 앉힘 */
+.seat .avatar.crow { margin-bottom: -34px; }
+.crow-mode .seat .bubble { bottom: 93px; }
+.teacher .avatar.crow { margin-bottom: -30px; }
