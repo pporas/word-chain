@@ -238,7 +238,25 @@
   const MAX_SEATS = 10;
   const UNLIMITED_SEATS = 5;
   function isUnlimited() { return S.mode === 'unlimited'; }
-  function seatCount() { return isUnlimited() ? UNLIMITED_SEATS : Math.min(MAX_SEATS, S.maxSeats); }
+  /** 무제한 모드: !참여 한 사람 수만큼 자리가 늘어남 (인원 제한 없음) */
+  function isGrow() { return S.mode === 'grow'; }
+  function seatCount() {
+    if (isUnlimited()) return UNLIMITED_SEATS;
+    if (isGrow()) return seats.length;
+    return Math.min(MAX_SEATS, S.maxSeats);
+  }
+  /** 무제한 모드: 맨 뒤의 빈자리는 정리 (중간 빈자리는 다른 사람이 움직이지 않게 그대로 둠) */
+  function trimSeats() {
+    if (!isGrow()) return;
+    while (seats.length && seats[seats.length - 1] == null) seats.pop();
+  }
+  /** 빈자리 번호 (무제한 모드에서는 없으면 새 자리를 만듦) */
+  function freeSeat() {
+    const free = seats.indexOf(null);
+    if (free >= 0 || !isGrow()) return free;
+    seats.push(null);
+    return seats.length - 1;
+  }
 
   /** 언리밋 모드: 채팅한 사람을 의자에 앉힘 (꽉 차면 가장 오래 조용했던 사람과 교대) */
   function showInSeat(p) {
@@ -297,7 +315,7 @@
   /** !참여 : 빈자리가 있으면 착석, 없으면 대기열 */
   function joinSeat(p) {
     if (p.seat != null) return 'seated';
-    const free = seats.indexOf(null);
+    const free = freeSeat();
     if (free >= 0) {
       sitDown(p, free);
       sfx.join();
@@ -329,6 +347,7 @@
     seats[p.seat] = null;
     p.seat = null;
     p.el = null;
+    trimSeats();
   }
 
   function removePlayer(id) {
@@ -345,17 +364,20 @@
   }
 
   /** 빈자리를 대기열 앞사람부터 채움 (except: 방금 대기열로 간 사람은 제외) */
-  function fillSeatsFromWaiting(except) {
+  function fillSeatsFromWaiting(except, gameOver = false) {
     if (isUnlimited()) return;
+    if (isGrow() && !gameOver) return; // 무제한 모드: 대기열은 게임이 끝날 때 한꺼번에 앉음
     let free;
     let i = 0;
-    while (i < waiting.length && (free = seats.indexOf(null)) >= 0) {
+    while (i < waiting.length) {
       const id = waiting[i];
       const p = players.get(id);
       if (!p) { waiting.splice(i, 1); continue; }
       if (id === except) { i++; continue; }
+      if ((free = freeSeat()) < 0) break;
       sitDown(p, free); // waiting 에서 제거됨
     }
+    trimSeats();
     resumeIfWaitingForViewer();
   }
 
@@ -396,10 +418,12 @@
   function renderSeats() {
     seatsEl.innerHTML = '';
     seatsEl.classList.toggle('unlimited', isUnlimited());
-    const n = seats.length;
-    const cols = n <= 5 ? n : Math.ceil(n / 2); // 최대 두 줄
-    seatsEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 150px))`;
-    seats.forEach((id) => {
+    // 무제한 모드: 맨 끝에 '!참여' 빈자리 하나를 보여줌 (들어오면 그 자리에 앉음)
+    const shown = isGrow() ? [...seats, null] : seats;
+    const n = shown.length;
+    const cols = n <= 5 ? n : n <= 10 ? Math.ceil(n / 2) : bestCols(n); // 10명까지는 최대 두 줄
+    seatsEl.style.gridTemplateColumns = `repeat(${cols}, 150px)`;
+    shown.forEach((id) => {
       const seat = document.createElement('div');
       seat.className = 'seat';
       if (!id) {
@@ -459,13 +483,38 @@
     fitSeats();
   }
 
+  /** 자리가 많을 때: 교실 바닥에 가장 크게 들어가는 한 줄 자리 수 */
+  function bestCols(n) {
+    const floor = seatsEl.parentElement;
+    const W = floor.clientWidth - 16;
+    const H = floor.clientHeight - 16;
+    if (W <= 0 || H <= 0) return Math.ceil(n / Math.ceil(n / 8));
+    let best = 1;
+    let bestScale = 0;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c);
+      const w = c * 150 + (c - 1) * 18;
+      const h = 50 + r * 130 + (r - 1) * 50 + 36; // 위 여백 + 자리 + 줄 간격 + 아래 표식 자리
+      const sc = Math.min(1, W / w, H / h);
+      if (sc > bestScale + 0.001) { bestScale = sc; best = c; }
+    }
+    return best;
+  }
+
   /** 스크롤 대신 교실 바닥에 맞게 책상을 줄여서 위로 붙임 */
   function fitSeats() {
     const floor = seatsEl.parentElement;
     seatsEl.style.transform = '';
     const avail = floor.clientHeight - 16;
     const need = seatsEl.scrollHeight;
-    const scale = need > avail && avail > 0 ? Math.max(0.5, avail / need) : 1;
+    const availW = floor.clientWidth - 16;
+    // 가운데 정렬로 양옆으로 넘친 폭은 scrollWidth 에 안 잡히므로 직접 계산
+    const cols = (seatsEl.style.gridTemplateColumns.match(/repeat\((\d+)/) || [])[1] || 1;
+    const needW = cols * 150 + (cols - 1) * 18;
+    let scale = 1;
+    if (need > avail && avail > 0) scale = avail / need;
+    if (needW > availW && availW > 0) scale = Math.min(scale, availW / needW);
+    scale = Math.max(0.25, scale);
     seatsEl.style.transform = scale < 1 ? `scale(${scale.toFixed(3)})` : '';
   }
   window.addEventListener('resize', () => fitSeats());
@@ -519,7 +568,7 @@
   }
 
   function updateStats() {
-    $('seatStat').textContent = `${seatedCount()}/${seatCount()}`;
+    $('seatStat').textContent = isGrow() ? `${seatedCount()}명` : `${seatedCount()}/${seatCount()}`;
     $('waitStat').textContent = waiting.length;
     const vt = G.phase === 'idle' || G.phase === 'ended' ? viewerTime(1) : viewerTime(Math.max(1, G.viewerTurnIdx));
     $('viewerTimeStat').textContent = `${fmt(vt)}초`;
@@ -966,12 +1015,24 @@
     startTurn(S.firstTurn);
   }
 
+  /** 대기열에 있던 시청자는 게임이 끝나면 자동으로 참여 */
+  function seatWaitingAfterGame() {
+    if (!waiting.length) return;
+    const before = waiting.length;
+    fillSeatsFromWaiting(null, true);
+    const seated = before - waiting.length;
+    renderSeats();
+    renderWaiting();
+    if (seated) toast(`🪑 대기열 ${seated}명이 자리에 앉았어요`, 'info');
+  }
+
   function stopGame() {
     G.phase = 'idle';
     G.turn = null;
     G.turnId++;
     G.currentViewer = null;
     G.waitingForViewer = false;
+    seatWaitingAfterGame();
     updateTurnMarks();
     renderTurn();
     renderBoard();
@@ -1080,6 +1141,7 @@
     G.turn = null;
     G.turnId++;
     G.currentViewer = null;
+    seatWaitingAfterGame();
     updateTurnMarks();
     renderTurn();
     updateTimerUI(0, 1);
@@ -1488,7 +1550,7 @@
     return out;
   }
   function syncFormState() {
-    form.elements.maxSeats.disabled = form.elements.mode.value === 'unlimited';
+    form.elements.maxSeats.disabled = form.elements.mode.value !== 'seats';
     const t = readForm();
     const steps = t.viewerTimeDecrease > 0 ? Math.ceil((t.viewerStartTime - t.viewerMinTime) / t.viewerTimeDecrease) + 1 : null;
     $('timePreview').textContent =
@@ -1503,10 +1565,13 @@
       ? `<li><b>누구나</b> 바로 참여할 수 있어요 (의자는 ${UNLIMITED_SEATS}개)</li>
          <li>시청자 차례에 <b class="kbd">${pf}단어</b> 를 입력!</li>
          <li><b>가장 먼저</b> 맞힌 사람이 정답</li>`
-      : `<li><b class="kbd">${pf}참여</b> 로 자리에 앉아요 (최대 ${MAX_SEATS}명)</li>
+      : `<li><b class="kbd">${pf}참여</b> 로 자리에 앉아요 (${isGrow() ? '인원 제한 없음 · 들어오는 만큼 자리가 늘어나요' : `최대 ${seatCount()}명`})</li>
          <li>스트리머가 시작하면 <b>자리 번호 순서대로</b> 차례가 와요</li>
          <li>내 차례에 <b class="kbd">${pf}단어</b> 를 입력!</li>`;
     $('howtoExtra').classList.toggle('hidden', isUnlimited());
+    $('howtoExtra').innerHTML = isGrow()
+      ? `<b>${pf}대기</b> 로 줄 서면 게임이 끝날 때 자동으로 앉아요 · <b>${pf}퇴장</b> 으로 나가기`
+      : `자리가 꽉 찼으면 <b>${pf}대기</b> 로 줄 서기 (게임이 끝나면 빈자리에 자동으로 앉아요) · <b>${pf}퇴장</b> 으로 나가기`;
   }
 
   function applySettings() {
@@ -1516,7 +1581,8 @@
     document.querySelector('.waiting-panel').classList.toggle('hidden', !S.showWaitingPanel || isUnlimited());
     if (isUnlimited()) { waiting.length = 0; renderWaiting(); }
     renderHowto();
-    if (seats.length !== seatCount()) resizeSeats(seatCount());
+    if (isGrow()) { trimSeats(); renderSeats(); renderWaiting(); }
+    else if (seats.length !== seatCount()) resizeSeats(seatCount());
     else renderSeats();
     renderBoard();
     updateStats();
