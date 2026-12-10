@@ -206,11 +206,9 @@
     if (isCrow()) {
       a.className = `avatar crow ${extraClass}`;
       const img = document.createElement('img');
-      img.src = role === 'streamer' ? 'img/crow-black.png?v=1' : 'img/crow-white.png?v=1';
+      img.src = role === 'streamer' ? 'img/crow-black.png?v=2' : 'img/crow-white.png?v=2';
       img.alt = '';
       img.draggable = false;
-      // 시청자마다 보는 방향을 조금씩 다르게
-      if (role !== 'streamer' && (look.blink || 0) * 10 % 2 >= 1) img.classList.add('flip');
       a.appendChild(img);
       return a;
     }
