@@ -1283,7 +1283,7 @@
         return;
       }
       p.score++;
-      setBubble(p, word, 'ok', '정답!');
+      setBubble(p, word, 'ok');
       if (p.el) {
         p.el.classList.remove('winner');
         void p.el.offsetWidth;
